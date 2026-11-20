@@ -97,7 +97,8 @@ No audio, no file names, no listening history. The
 ### What does Spicetify do to Spotify?
 
 [Spicetify](https://spicetify.app) changes Spotify's interface files; it doesn't touch playback or your
-account. Spotify updates undo it, and `spicetify apply` puts it back. `spicetify restore` removes it entirely.
+account. Spotify updates undo it, and `spicetify backup apply` puts it back. `spicetify restore`
+removes it entirely.
 
 ## Devices and platforms
 

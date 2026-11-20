@@ -158,8 +158,8 @@ def check_spicetify(cfg: Config, bridge_connected: bool | None) -> Result:
     if bridge_connected is True:
         return Result("Spicetify bridge", OK, f"connected on port {cfg.bridge.port}")
     if bridge_connected is False:
-        return Result("Spicetify bridge", WARN, "installed and enabled, but Spotify has not connected; "
-                                                "restart Spotify or re-run 'spicetify apply' after a Spotify update")
+        return Result("Spicetify bridge", WARN, "installed and enabled, but Spotify hasn't connected. "
+                                                "Restart Spotify, or run 'spicetify backup apply' if Spotify updated")
     return Result("Spicetify bridge", INFO, "installed and enabled; connection is reported while the recorder runs")
 
 

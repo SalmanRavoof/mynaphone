@@ -145,6 +145,8 @@ All notable changes to Mynaphone are listed here. The format follows
   Deezer's API.
 
 ### Fixed
+- After a Spotify update, the docs and the **Setup check** page said to run `spicetify apply` to put
+  the bridge back. That command stops and asks for `spicetify backup apply`, so they give that one now.
 - The USB export never copied the playlist files, and the docs said it did. It now copies the M3U8
   files in the library's `Playlists` folder too. With **Remove songs from the drive that are no longer
   in the library** ticked, it also removes the playlists the library no longer has.

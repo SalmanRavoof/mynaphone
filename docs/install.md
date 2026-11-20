@@ -165,8 +165,8 @@ be missing.
 3. Select **Start** on the **Status** page. Next to the buttons it should read "Spotify bridge connected".
 
 > [!IMPORTANT]
-> Each Spotify update undoes Spicetify. Run `spicetify apply` after an update to put the bridge back.
-> The **Setup check** page tells you when the bridge is installed but not connected.
+> Each Spotify update undoes Spicetify. Run `spicetify backup apply` after an update to put the
+> bridge back. The **Setup check** page tells you when the bridge is installed but not connected.
 
 ## Step 9, optional: Load the browser extension for YouTube
 

@@ -130,7 +130,7 @@ the Library page.
 
 | Cause | Fix |
 |---|---|
-| Spotify updated and undid Spicetify. | Run `spicetify apply`, or `spicetify backup apply` if it complains. |
+| Spotify updated and undid Spicetify. | Run `spicetify backup apply`. |
 | Spicetify is not installed, or the extension is not enabled. | Run `.\.venv\Scripts\python -m mynaphone install-spicetify --apply`. |
 | The log says Spicetify.Player has had no track for a minute. | Your extension is older than the fix for this. Run `.\.venv\Scripts\python -m mynaphone install-spicetify --apply`, which restarts Spotify. |
 | The log says Spicetify's copy of the player is empty. | Nothing to do. The bridge reads Spotify's own player until Spicetify's copy has the song again. |
