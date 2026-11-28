@@ -1,6 +1,6 @@
 # The window and the tray
 
-This page describes every page of Mynaphone's window, the tray icon and its menu, the export
+This page describes every page of Mynaphone's window, the tray icon and its menu, the Copy to USB
 dialog, and the keyboard shortcuts. For step-by-step tasks, see [Using Mynaphone](using.md).
 
 The window has a sidebar with 6 pages. Under the pages, the sidebar shows the recorder's state
@@ -102,7 +102,7 @@ is missing.
 | **Songs** / **Albums** | Switches the list between your songs and the albums they come from |
 | Song count | How many songs are in the library and how many have something missing |
 | **Needs attention** | Lists only songs with something missing, including those in `Unsorted` |
-| **Export to USB** | Opens the [export dialog](#export-to-usb-dialog) |
+| **Copy to USB** | Opens the [Copy to USB dialog](#copy-to-usb-dialog) |
 | Search box | Lists only the songs with every word you type somewhere in their title, artist, album, or album artist, accents or not, and the song count says how many match. Esc clears the box, and the first song it found opens when you press the down arrow or Enter |
 
 On the right, the editor shows the selected song: its cover, its path inside the library, the list
@@ -195,17 +195,23 @@ each card.
 
 ![Card 4 of the Set up page, for the Spotify and browser bridges](images/set-up-bridges.png)
 
-## Export to USB dialog
+## Copy to USB dialog
 
-![The Export to USB dialog](images/export-dialog.png)
+![The Copy to USB dialog](images/export-dialog.png)
+
+Under the boxes, the dialog says in songs what copying will do to the stick you picked, and whether
+the songs fit. It compares again whenever you pick another stick or tick a box.
 
 | Control | What it does |
 |---|---|
-| Drive | The removable drives plugged in. **Folder...** picks any folder instead, for example a phone's music folder |
-| **Include lyrics files (.lrc)** | Also copies the `.lrc` file next to each song. Cars ignore them; phone apps use them |
-| **Remove songs from the drive that are no longer in the library** | Makes the drive an exact mirror of the library |
-| **Check what would be copied** | Shows how many files would be copied and how much space they need, how many are already up to date and how many would be removed, without writing anything |
-| **Export** | Copies new and changed files |
+| **USB stick** | The removable drives plugged in, by name, with their free space. A stick you plug in while the dialog is open shows up by itself |
+| **Choose a folder...** | Picks any folder instead, such as a memory card or a phone's music folder |
+| **Copy lyrics too, for phone apps that show them** | Also copies the `.lrc` file next to each song. Cars skip them |
+| **Take songs off the stick when they leave your library** | Removes the songs your library doesn't have anymore, with their lyrics, and a song's old copy once it moves to another folder. It only looks in Mynaphone's own folders on the stick, such as Artists and Soundtracks |
+| **Copy** | Copies the new and changed songs, with the count on the button. While it runs, it reads **Stop** next to it, which stops after the current song |
+| **Eject** | Once the stick is up to date, takes it offline so it's safe to unplug |
+
+The dialog remembers both boxes in `config.toml`'s [`[export]` section](settings.md#copy-to-usb-export).
 
 ## The tray icon and its menu
 

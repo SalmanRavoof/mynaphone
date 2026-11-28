@@ -5,6 +5,7 @@ import logging
 import os
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -157,6 +158,79 @@ def test_export_copies_the_playlist_files(tmp_path):
     old = dest / "Playlists" / "Old name.m3u8"
     old.write_text("#EXTM3U\n", encoding="utf-8")
     assert export.plan(lib, dest, mirror=True).remove == [old]
+
+
+def test_car_playlists_give_each_path_from_the_drives_root():
+    text = "#EXTM3U\n#EXTINF:120,X - S\n../Soundtracks/Leo (2023)/Ratata.m4a\n# not in your library yet: Y - T\n"
+    car = export.car_playlist(text, Path("F:/Playlists/Road trip.m3u"))
+    assert car == ("#EXTM3U\r\n#EXTINF:120,X - S\r\n\\Soundtracks\\Leo (2023)\\Ratata.m4a\r\n"
+                   "# not in your library yet: Y - T\r\n").encode("utf-8")
+    # a folder on the drive keeps its own place in each path, and the text stays UTF-8
+    car = export.car_playlist("../Artists/Björk/Post (1995)/01 Army of Me.m4a", Path("E:/Music/Playlists/x.m3u"))
+    assert car == "\\Music\\Artists\\Björk\\Post (1995)\\01 Army of Me.m4a\r\n".encode("utf-8")
+
+
+def test_export_writes_a_car_playlist_beside_each_one(tmp_path):
+    lib = tmp_path / "lib"
+    (lib / "Playlists").mkdir(parents=True)
+    (lib / "Playlists" / "Road trip.m3u8").write_text("#EXTM3U\n../Artists/X/Singles/S.m4a\n", encoding="utf-8")
+    dest = tmp_path / "usb"
+    p = export.plan(lib, dest)
+    assert p.playlists == 1 and [d.name for _, d in p.write] == ["Road trip.m3u"]
+    export.run(p)
+    assert (dest / "Playlists" / "Road trip.m3u").read_bytes().endswith(b"\\Artists\\X\\Singles\\S.m4a\r\n")
+    again = export.plan(lib, dest)
+    assert again.write == [] and again.copy == [] and again.skip == 2
+
+
+def test_export_counts_new_changed_moved_and_gone_songs(tmp_path):
+    lib, dest = tmp_path / "lib", tmp_path / "usb"
+    for rel in ("Soundtracks/Film (2005)/01 A.m4a", "Artists/X/Singles/B.m4a", "Artists/X/Singles/C.m4a"):
+        (lib / rel).parent.mkdir(parents=True, exist_ok=True)
+        (lib / rel).write_bytes(b"x" * 100)
+    export.run(export.plan(lib, dest))
+    (lib / "Artists" / "X" / "Singles" / "C.m4a").write_bytes(b"y" * 120)         # re-tagged
+    moved = lib / "Soundtracks" / "Film (2008)" / "01 A.m4a"                     # its film's folder changed
+    moved.parent.mkdir(parents=True)
+    (lib / "Soundtracks" / "Film (2005)" / "01 A.m4a").rename(moved)
+    gone = dest / "Artists" / "Z" / "Singles" / "Gone.m4a"                        # left the library
+    gone.parent.mkdir(parents=True)
+    gone.write_bytes(b"z" * 50)
+    gone.with_suffix(".lrc").write_text("[00:01.00]z", encoding="utf-8")
+    (dest / "Artists" / "X" / "Singles" / "B.lrc").write_text("[00:01.00]b", encoding="utf-8")
+    p = export.plan(lib, dest)
+    assert (p.songs, p.new_songs, p.changed_songs, p.moved_songs, p.gone_songs) == (3, 1, 1, 1, 1)
+    assert p.remove == []                                   # counted, and left alone without the box ticked
+    p = export.plan(lib, dest, mirror=True)
+    names = sorted(f.relative_to(dest).as_posix() for f in p.remove)
+    # B's lyrics stay with B, though lyrics aren't being copied
+    assert names == ["Artists/Z/Singles/Gone.lrc", "Artists/Z/Singles/Gone.m4a", "Soundtracks/Film (2005)/01 A.m4a"]
+    assert p.bytes_needed == 0                              # the removals give back more than the copies take
+    export.run(p)
+    assert not gone.parent.exists() and (dest / "Soundtracks" / "Film (2008)" / "01 A.m4a").exists()
+
+
+def test_removing_songs_stays_in_mynaphones_folders(tmp_path):
+    lib, dest = tmp_path / "lib", tmp_path / "usb"
+    (lib / "Artists" / "X").mkdir(parents=True)
+    (lib / "Artists" / "X" / "S.m4a").write_bytes(b"audio")
+    theirs = [dest / "My music" / "own.mp3", dest / "sticker.pdf", dest / "loose.m4a"]
+    for f in theirs:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"theirs")
+    leftover = dest / "Artists" / "X" / "S.m4a.part"         # from a copy that stopped halfway
+    leftover.parent.mkdir(parents=True)
+    leftover.write_bytes(b"half")
+    p = export.plan(lib, dest, mirror=True)
+    assert p.remove == [leftover]
+    export.run(p)
+    assert all(f.exists() for f in theirs)
+
+
+def test_drive_names_read_the_way_explorer_shows_them():
+    assert export.drive_name("F:\\", "SAL1") == "SAL1 (F:)"
+    assert export.drive_name("F:\\") == "the drive F:"
+    assert export.drive_name("D:\\Phone\\Music") == "Music"
 
 
 def test_ended_take_collects_its_tail_alongside_the_next(monkeypatch):

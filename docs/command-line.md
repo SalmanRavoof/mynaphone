@@ -109,12 +109,13 @@ is still missing. Your manual edits are kept.
 .\.venv\Scripts\python -m mynaphone export <destination> [--lyrics] [--mirror] [--dry-run]
 ```
 
-Copies new and changed library files to `<destination>`, a drive such as `E:\` or any folder.
+Copies new and changed library files to `<destination>`, a drive such as `E:\` or any folder, with an
+`.m3u` copy of each playlist for car players.
 
 | Option | What it does |
 |---|---|
 | `--lyrics` | Also copy the `.lrc` lyrics files |
-| `--mirror` | Remove files from the destination that are no longer in the library |
+| `--mirror` | Remove the songs, lyrics and playlists in Mynaphone's own folders at the destination that the library no longer has |
 | `--dry-run` | Print what would be copied and removed, and write nothing |
 
 ### setup-tools

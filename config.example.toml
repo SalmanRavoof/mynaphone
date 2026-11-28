@@ -84,6 +84,13 @@ apple_country = "US"
 # only the albums you add with Want this album.
 wanted_min_songs = 3
 
+[export]
+# Copy to USB also copies each song's lyrics file (.lrc). Phone apps show them, and cars ignore them.
+lyrics = false
+# Copy to USB takes songs off the drive once they leave your library, with their lyrics. It only looks in Mynaphone's
+# own folders on the drive, such as Artists and Soundtracks.
+remove_gone = false
+
 [app]
 # With Start with Windows on, open hidden in the tray at sign-in. Opening it yourself always shows the window.
 start_minimized = true

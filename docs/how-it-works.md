@@ -221,7 +221,7 @@ so other players and taggers understand them. [mutagen](https://github.com/quodl
 ## Playlist files
 
 A playlist or album you record or save from the **Status** page becomes an M3U8 file in the library's
-`Playlists` folder, named after the playlist, so the USB export copies it along with the songs. Each line
+`Playlists` folder, named after the playlist, so **Copy to USB** copies it along with the songs. Each line
 is the song's path from that folder, such as `../Soundtracks/Leo (2023)/Ratata.m4a`, so the playlist
 plays wherever the whole library goes: another drive, a stick, or a phone.
 
@@ -238,8 +238,10 @@ remembers this playlist's id for it, so the playlist file lists it from then on.
 
 A car's player may want something else. Mazda Connect, as its owners describe it in a
 [Mazda3Revolution how-to](https://www.mazda3revolution.com/threads/how-to-your-music-library-on-a-usb-drive.199522/),
-reads playlist paths from the stick's root, with a leading backslash and no drive letter, which these
-files don't use yet.
+reads playlist paths from the stick's root, with a leading backslash and no drive letter. So
+**Copy to USB** writes each playlist onto the stick a second time, as an `.m3u` file next to its M3U8,
+with lines such as `\Soundtracks\Leo (2023)\Ratata.m4a`. The text stays UTF-8, and Mazda owners
+haven't said whether the car reads accents and other scripts in it.
 
 ## Counting an album's songs
 

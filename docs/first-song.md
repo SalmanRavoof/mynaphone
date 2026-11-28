@@ -84,4 +84,4 @@ week. If you know a missing detail, type it in and select **Save**. Your edits a
 - Leave Mynaphone running while you listen. Every song you play through from start to finish ends up
   in the library, and songs you already have are skipped.
 - To fill the library while you're away, [use harvest mode](using.md#record-a-playlist-unattended-with-harvest-mode).
-- To take the music to the car, [export to a USB stick](using.md#export-the-library-to-a-usb-stick-or-phone).
+- To take the music to the car, [copy it to a USB stick](using.md#copy-your-library-to-a-usb-stick).

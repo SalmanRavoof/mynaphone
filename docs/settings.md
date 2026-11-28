@@ -107,6 +107,16 @@ These are set on the **Set up** page or in the file.
 |---|---|---|---|
 | **Wanted list** | `wanted_min_songs` | `3` | An album you don't have every song of goes on the Wanted list once you have this many of its songs. With 0, only the albums you add with **Want this album** go on it. |
 
+## Copy to USB (`[export]`)
+
+Mynaphone keeps the 2 boxes of the [Copy to USB dialog](window.md#copy-to-usb-dialog) here, as you last
+left them.
+
+| In the dialog | In `config.toml` | Default | What it does |
+|---|---|---|---|
+| **Copy lyrics too, for phone apps that show them** | `lyrics` | `false` | Also copy each song's `.lrc` lyrics file. |
+| **Take songs off the stick when they leave your library** | `remove_gone` | `false` | Remove the songs your library doesn't have anymore, and their lyrics, from Mynaphone's own folders on the stick. |
+
 ## Application (`[app]`)
 
 ![The Application card of the Settings page](images/settings-application.png)

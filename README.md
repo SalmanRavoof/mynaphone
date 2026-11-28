@@ -140,7 +140,7 @@ from the code.
 |---|---|
 | [Install guide](docs/install.md) | Setup step by step, the AcoustID key, the Spotify and browser bridges, updating, uninstalling |
 | [Record your first song](docs/first-song.md) | A first recording from start to finish, and what each page shows along the way |
-| [Using Mynaphone](docs/using.md) | Everyday tasks: recording, harvest mode, fixing a song's details, exporting to USB |
+| [Using Mynaphone](docs/using.md) | Everyday tasks: recording, harvest mode, fixing a song's details, copying to a USB stick |
 | [The window and the tray](docs/window.md) | Every page, button and column, with screenshots |
 | [Settings reference](docs/settings.md) | Every setting, where it is in the window, its default and what it changes |
 | [Command line](docs/command-line.md) | Every command and option, for running without the window |

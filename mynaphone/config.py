@@ -114,6 +114,13 @@ class Albums:
 
 
 @dataclass
+class Export:
+    """The `[export]` section keeps the 2 boxes of the Copy to USB dialog as you last left them."""
+    lyrics: bool = False            # copy each song's .lrc lyrics file too
+    remove_gone: bool = False       # take songs off the drive once they leave the library
+
+
+@dataclass
 class App:
     """The `[app]` section sets how the window opens and closes and whether recording starts when the app opens. It
     also has the tooltip switch."""
@@ -136,6 +143,7 @@ class Config:
     app: App
     source_file: Path
     albums: Albums = field(default_factory=Albums)
+    export: Export = field(default_factory=Export)
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
@@ -173,6 +181,7 @@ class Config:
             app=App(**raw.get("app", {})),
             source_file=path,
             albums=Albums(**raw.get("albums", {})),
+            export=Export(**raw.get("export", {})),
         )
         for d in (paths.inbox_dir, paths.discard_dir, paths.log_dir, paths.db_path.parent):
             d.mkdir(parents=True, exist_ok=True)
@@ -203,6 +212,7 @@ class Config:
             lastfm_api_key=_s(self.identify.lastfm_api_key), apple_country=_s(self.identify.apple_country),
             jiosaavn_credits=_b(self.identify.jiosaavn_credits),
             wanted_min_songs=self.albums.wanted_min_songs,
+            export_lyrics=_b(self.export.lyrics), export_remove_gone=_b(self.export.remove_gone),
             start_minimized=_b(self.app.start_minimized), close_to_tray=_b(self.app.close_to_tray),
             autostart_recording=_b(self.app.autostart_recording), show_tooltips=_b(self.app.show_tooltips),
         ), encoding="utf-8")
@@ -309,6 +319,13 @@ jiosaavn_credits = {jiosaavn_credits}
 # An album you don't have whole goes on the Wanted list once you have this many of its songs. With 0, the list holds
 # only the albums you add with Want this album.
 wanted_min_songs = {wanted_min_songs}
+
+[export]
+# Copy to USB also copies each song's lyrics file (.lrc). Phone apps show them, and cars ignore them.
+lyrics = {export_lyrics}
+# Copy to USB takes songs off the drive once they leave your library, with their lyrics. It only looks in Mynaphone's
+# own folders on the drive, such as Artists and Soundtracks.
+remove_gone = {export_remove_gone}
 
 [app]
 # With Start with Windows on, open hidden in the tray at sign-in. Opening it yourself always shows the window.

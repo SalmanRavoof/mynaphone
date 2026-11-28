@@ -14,7 +14,7 @@ to keep. They're grouped by what you came to do, so start with the group that ma
 
 | Page | Read it when |
 |---|---|
-| [Using Mynaphone](using.md) | You want to do something specific: record YouTube Music, harvest a playlist, fix a song's tags, export to a USB stick |
+| [Using Mynaphone](using.md) | You want to do something specific: record YouTube Music, harvest a playlist, fix a song's tags, copy songs to a USB stick |
 | [Troubleshooting guide](troubleshooting.md) | Something isn't recorded, every take is discarded, or a song is filed wrongly |
 | [Questions and answers](faq.md) | You're wondering about quality, account safety, devices, privacy or how it compares with other tools |
 

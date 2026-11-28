@@ -183,20 +183,24 @@ keeps your manual edits, and reports what is still missing.
 It also does this on its own: lyrics every half hour, and a full lookup for incomplete songs once a
 week. To look up the whole library at once, run the [`refresh` command](command-line.md#refresh).
 
-## Export the library to a USB stick or phone
+## Copy your library to a USB stick
 
-1. Plug in the drive. For a car it should be formatted FAT32, which most sticks are.
-2. On the **Library** page, select **Export to USB**.
-3. Choose the drive, or select **Folder...** for any other folder.
-4. Tick **Include lyrics files (.lrc)** only for phone apps, since cars ignore them.
-5. Tick **Remove songs from the drive that are no longer in the library** to keep the drive an
-   exact mirror.
-6. Select **Check what would be copied**, then **Export**.
-7. When it reports Done, eject the drive safely.
+1. Plug in the stick. For a car it should be formatted FAT32, which most sticks are.
+2. On the **Library** page, select **Copy to USB**. The stick shows up in the list by its name, and
+   Mynaphone compares it with your library right away. To copy to a phone or another folder, select
+   **Choose a folder...**.
+3. Tick **Copy lyrics too, for phone apps that show them** only for a phone, since cars skip lyrics
+   files.
+4. Tick **Take songs off the stick when they leave your library** to keep the stick in step with your
+   library. It only looks in Mynaphone's own folders on the stick, such as Artists and Soundtracks, so
+   your other files stay. The dialog remembers both boxes for next time.
+5. Read what copying will do to the stick, then select the **Copy** button.
+6. When it says the stick is up to date, select **Eject** and take the stick out.
 
-![The Export to USB dialog](images/export-dialog.png)
+![The Copy to USB dialog](images/export-dialog.png)
 
-Only new or changed files are written, so repeat exports are quick.
+Each copy after the first only writes the new and changed songs, so it's quick. Your playlists go
+on the stick twice, as M3U8 files for phones and as `.m3u` files for car players such as Mazda Connect.
 
 ## Change where files go
 

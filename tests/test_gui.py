@@ -365,16 +365,120 @@ def test_use_this_folder_with_an_empty_box_keeps_the_library_folder(window, monk
     assert window.cfg.paths.library_dir == before and saved == []
 
 
-def test_a_cancelled_export_says_so(qapp, tmp_path):
+def _settle(qapp, thread) -> None:
+    """Let one of the copy dialog's threads finish and hand its answer to the window."""
+    thread.wait(10000)
+    for _ in range(5):
+        qapp.processEvents()
+
+
+def _stick(tmp_path, monkeypatch, plugged=True):
+    """A library with 2 songs and a folder standing in for a USB stick, the one drive Windows reports."""
+    from mynaphone import export
+    lib, usb = tmp_path / "library", tmp_path / "usb"
+    for name in ("A", "B"):
+        (lib / "Artists" / "X" / "Singles").mkdir(parents=True, exist_ok=True)
+        (lib / "Artists" / "X" / "Singles" / f"{name}.m4a").write_bytes(b"x" * 1000)
+    usb.mkdir(exist_ok=True)
+    drives = [{"path": str(usb), "label": "SAL1", "fstype": "FAT32", "free": 10**10, "total": 2 * 10**10}]
+    monkeypatch.setattr(export, "removable_drives", lambda: drives if plugged else [])
+    return lib, usb, drives
+
+
+def test_the_copy_dialog_compares_at_once_and_counts_songs(qapp, tmp_path, monkeypatch):
+    from mynaphone.gui.export_dialog import ExportDialog
+    lib, usb, _ = _stick(tmp_path, monkeypatch)
+    d = ExportDialog(lib)
+    _settle(qapp, d.planner)
+    assert d.title.text() == "usb has none of your 2 songs yet"
+    assert d.btn_go.text() == "Copy 2 songs" and d.btn_go.isEnabled()
+    d.go()
+    _settle(qapp, d.worker)
+    assert d.title.text() == "usb is up to date"
+    assert d.summary.text() == "It has all 2 songs from your library."
+    gone = usb / "Artists" / "Old" / "Gone.m4a"
+    gone.parent.mkdir(parents=True)
+    gone.write_bytes(b"old")
+    d.check()
+    _settle(qapp, d.planner)
+    assert d.title.text() == "usb has all 2 songs from your library"
+    assert d.summary.text() == ("1 song left your library, and its old copy stays on the stick unless you tick "
+                                "Take songs off the stick.")
+    assert not d.btn_go.isEnabled()
+    d.ck_mirror.setChecked(True)
+    _settle(qapp, d.planner)
+    assert d.summary.text() == "Since 1 song left your library, its old copy comes off the stick too."
+    assert d.btn_go.text() == "Update usb"
+    d.reject()
+    d.deleteLater()
+
+
+def test_the_copy_dialog_says_where_a_stopped_or_failed_copy_left_off(qapp, tmp_path, monkeypatch):
+    import errno
+
     from mynaphone import export
     from mynaphone.gui.export_dialog import ExportDialog, _Worker
-    d = ExportDialog(tmp_path / "library")
-    d.worker = _Worker(export.ExportPlan(), d)
-    d._done(3, 0)
-    assert d.summary.text().startswith("Done. Copied 3 files")
+    lib, usb, _ = _stick(tmp_path, monkeypatch)
+    d = ExportDialog(lib)
+    _settle(qapp, d.planner)
+    d.worker = _Worker(d.plan, d)
+    d._song_at = [1, 2]
     d.worker.stop()
-    d._done(2, 0)
-    assert d.summary.text().startswith("Cancelled. Copied 2 files")
+    d._done(1, 0)
+    _settle(qapp, d.planner)
+    assert d.summary.text().startswith("You stopped copying after 1 of 2 songs. That song stays on usb. Copying")
+    d.worker = _Worker(export.ExportPlan(), d)
+    d.worker.error = OSError(errno.ENOSPC, "No space left on device")
+    d._failed("No space left on device")
+    _settle(qapp, d.planner)
+    assert d.summary.text().startswith("Copying stopped when usb ran out of space. Copying")
+    d.reject()
+    d.deleteLater()
+
+
+def test_the_copy_dialog_finds_a_stick_plugged_in_later_and_lets_an_ejected_one_go(qapp, tmp_path, monkeypatch):
+    from mynaphone import export
+    from mynaphone.gui.export_dialog import NO_STICK, ExportDialog
+    lib, usb, drives = _stick(tmp_path, monkeypatch, plugged=False)
+    d = ExportDialog(lib)
+    assert d.title.text() == NO_STICK and not d.btn_go.isEnabled()
+    monkeypatch.setattr(export, "removable_drives", lambda: drives)
+    d.refresh_drives()
+    assert d.drives.currentData() == str(usb)
+    _settle(qapp, d.planner)
+    d._ejected_done(None)
+    assert d.title.text() == "You can take usb out now" and d.drives.currentText() == NO_STICK
+    d.refresh_drives()                       # Windows can list an ejected stick for a moment
+    assert d.drives.currentText() == NO_STICK
+    monkeypatch.setattr(export, "removable_drives", lambda: [])
+    d.refresh_drives()
+    monkeypatch.setattr(export, "removable_drives", lambda: drives)
+    d.refresh_drives()                       # plugged back in
+    assert d.drives.currentData() == str(usb)
+    _settle(qapp, d.planner)
+    d._ejected_done("a program is still using it")
+    assert d.title.text() == "usb is still in use" and d.btn_go.text() == "Eject usb"
+    d.reject()
+    d.deleteLater()
+
+
+def test_the_copy_dialog_keeps_its_boxes_as_you_left_them(qapp, tmp_config, tmp_path, monkeypatch):
+    from mynaphone.config import Config
+    from mynaphone.gui.export_dialog import ExportDialog
+    lib, _, _ = _stick(tmp_path, monkeypatch)
+    d = ExportDialog(lib, cfg=tmp_config)
+    assert not d.ck_lyrics.isChecked() and not d.ck_mirror.isChecked()
+    d.ck_lyrics.setChecked(True)
+    d.ck_mirror.setChecked(True)
+    _settle(qapp, d.planner)
+    d.reject()
+    d.deleteLater()
+    saved = Config.load(tmp_config.source_file)
+    assert saved.export.lyrics and saved.export.remove_gone
+    d = ExportDialog(lib, cfg=saved)
+    assert d.ck_lyrics.isChecked() and d.ck_mirror.isChecked()
+    _settle(qapp, d.planner)
+    d.reject()
     d.deleteLater()
 
 

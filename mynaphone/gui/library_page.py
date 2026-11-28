@@ -156,9 +156,9 @@ class LibraryPage(QWidget):
         self.btn_songs.setChecked(True)
         self.views.idToggled.connect(self._view_toggled)
         head.addStretch(1)
-        self.btn_export = QPushButton("Export to USB")
+        self.btn_export = QPushButton("Copy to USB")
         self.btn_export.clicked.connect(self.export_usb)
-        self.btn_export.setToolTip("Copy the library to a USB stick or folder. Only new or changed files are written.")
+        self.btn_export.setToolTip("Copy your songs and playlists to a USB stick for your car or a phone.")
         head.addWidget(self.btn_export)
         ll.addLayout(head)
         sub = QHBoxLayout()
@@ -584,10 +584,10 @@ class LibraryPage(QWidget):
 
     @Slot()
     def export_usb(self) -> None:
-        """When you press Export to USB, open the dialog of that name for the library folder, the `[paths]` setting
+        """When you press Copy to USB, open the dialog of that name for the library folder, the `[paths]` setting
         `library_dir`."""
         from .export_dialog import ExportDialog
-        ExportDialog(self.win.cfg.paths.library_dir, self).exec()
+        ExportDialog(self.win.cfg.paths.library_dir, self, cfg=self.win.cfg).exec()
 
     @Slot()
     def show_in_folder(self) -> None:

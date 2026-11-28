@@ -53,6 +53,11 @@ All notable changes to Mynaphone are listed here. The format follows
 - Playlist files: a recorded or saved playlist becomes an M3U8 in the library's `Playlists` folder,
   with paths relative to that folder, so it plays wherever the library goes. Songs you don't have yet
   are note lines, and the files are written again whenever songs are filed or moved.
+- Playlists for car players. **Copy to USB** also writes each playlist onto the stick as an `.m3u`
+  file, with each song's path from the stick's root, the form Mazda Connect owners got working. The
+  M3U8 stays beside it for phones.
+- An **Eject** button in the **Copy to USB** dialog, once the stick is up to date. It takes the stick
+  offline, so it's safe to unplug.
 - Spotify's track details (ISRC, track and disc numbers) are fetched once for older songs that
   missed them while the bridge's token kept expiring.
 - One folder per film. A film's singles, such as `Ratata (From "Leo")`, a second spelling of its
@@ -108,7 +113,7 @@ All notable changes to Mynaphone are listed here. The format follows
 - Items longer than 15 minutes (podcasts, mixes) are skipped; the limit is a setting.
 - Tooltips on every control, with a switch in Settings to turn them off.
 - Security page and security policy; system requirements and a "what it works with" table in the README.
-- Test suite (311 tests).
+- Test suite (333 tests).
 - GitHub Actions runs the tests on Windows with Python 3.11 and 3.13 and checks the code with Ruff.
 - Issue and pull request templates.
 - A code of conduct based on the Contributor Covenant 2.1.
@@ -121,6 +126,13 @@ All notable changes to Mynaphone are listed here. The format follows
 - An updated logo brief for a designer, with what the current mark still gets wrong.
 
 ### Changed
+- The Library page's **Export to USB** is now **Copy to USB**, and its dialog compares your library
+  with the stick as soon as you pick it, so the **Check what would be copied** button is gone. It says
+  in songs what copying adds, updates and takes off, and whether the songs fit. On November 28, 2026
+  the old dialog said it copied 1198 files and removed 36, which were 19 songs that had moved to their
+  film's folder and 17 of their lyrics files.
+- In the **Copy to USB** dialog, a stick you plug in shows up by itself, and each stick goes by its
+  name. The dialog keeps its 2 boxes in `config.toml`'s new `[export]` section.
 - Per-app capture looks at Windows' process list once a second for all the source apps together.
   One look took 17 ms with 553 processes running, and each app looked every 2 or 3 seconds on its
   own, so 3 more browsers would have doubled the cost.
@@ -145,6 +157,12 @@ All notable changes to Mynaphone are listed here. The format follows
   Deezer's API.
 
 ### Fixed
+- With **Remove songs from the drive that are no longer in the library** ticked, the USB export removed
+  every song file on the drive that your library didn't have, wherever it was, your own music
+  included. Taking songs off the stick now only looks in Mynaphone's own folders there, such as
+  Artists and Soundtracks, and a song's lyrics stay while the song does.
+- The USB export listed any drive from `E:` to `H:`, so a Google Drive letter turned up as a stick. It
+  lists only the drives Windows calls removable now, and **Choose a folder...** covers a USB hard drive.
 - After a Spotify update, the docs and the **Setup check** page said to run `spicetify apply` to put
   the bridge back. That command stops and asks for `spicetify backup apply`, so they give that one now.
 - The USB export never copied the playlist files, and the docs said it did. It now copies the M3U8

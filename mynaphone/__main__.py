@@ -181,7 +181,8 @@ def cmd_export(args) -> int:
     cfg = Config.load(args.config)
     dest = Path(args.dest)
     p = export.plan(cfg.paths.library_dir, dest, include_lyrics=args.lyrics, mirror=args.mirror)
-    print(f"{len(p.copy)} to copy ({p.bytes_to_copy/1e9:.2f} GB), {p.skip} up to date, {len(p.remove)} to remove")
+    print(f"{len(p.copy) + len(p.write)} to copy ({p.bytes_to_copy/1e9:.2f} GB), {p.skip} up to date, "
+          f"{len(p.remove)} to remove")
     if args.dry_run:
         return 0
     c, r = export.run(p, progress=lambda d, t, n: print(f"  {d}/{t} {n}"))
