@@ -154,3 +154,31 @@ def test_repair_puts_back_a_bands_artist(tmp_config, monkeypatch):
     assert json.loads(store.track(band)["identity_json"])["credit"] == "Metallica"
     assert json.loads(store.track(film)["identity_json"])["artist"] == "Kishore Kumar"
     assert pp.repair_artists() == 0 and sorted(asked) == ["es", "hum"]      # each song is read once
+
+
+def test_a_song_from_an_edition_in_another_script_is_filed_again(tmp_config, monkeypatch):
+    """Harder, Better, Faster, Stronger was filed under ダフト・パンク as ディスカバリ / Discovery."""
+    store = Store(tmp_config.paths.db_path)
+    pp = PostProcessor(tmp_config, store)
+
+    def song(title, album, album_artist, played_album, played_artist):
+        return store.add_track(artist=played_artist, title=title, album=album, album_artist=album_artist,
+                               duration_ms=1, file_path=str(tmp_config.paths.library_dir / f"{title}.m4a"),
+                               state="library", meta_json=json.dumps({"played_artist": played_artist,
+                                                                      "played_album": played_album}))
+
+    jp = song("Harder, Better, Faster, Stronger", "ディスカバリ / Discovery", "ダフト・パンク", "Discovery",
+              "Daft Punk")
+    song("Around the World", "Homework", "Daft Punk", "Homework", "Daft Punk")
+    song("Kuch Kuch Hota Hai", "Kuch Kuch Hota Hai", "Jatin–Lalit", "कुछ कुछ होता है", "Udit Narayan")
+    filed = []
+
+    def refresh(cfg, st, row, lookup, move):
+        filed.append((row["title"], lookup, move))
+        st.conn.execute("UPDATE tracks SET album='Discovery', album_artist='Daft Punk' WHERE id=?", (row["id"],))
+
+    monkeypatch.setattr(P, "refresh_track", refresh)
+    assert pp.repair_editions() == 1
+    assert filed == [("Harder, Better, Faster, Stronger", True, True)]     # looked up again, and moved
+    assert store.track(jp)["album_artist"] == "Daft Punk" and pp._playlists_stale
+    assert pp.repair_editions() == 0 and len(filed) == 1

@@ -57,6 +57,15 @@ def credit_string(credits: list[dict]) -> str:
     return out.strip()
 
 
+def credit_own(credits: list[dict]) -> str:
+    """A MusicBrainz artist credit written out with each artist's own name, the one on their MusicBrainz page, where
+    a release can credit them another way: Daft Punk where a Japanese edition credits ダフト・パンク."""
+    out = ""
+    for c in credits or []:
+        out += (c.get("artist", {}).get("name") or c.get("name", "")) + (c.get("joinphrase") or "")
+    return out.strip()
+
+
 def credit_names(credits: list[dict]) -> list[str]:
     """The names in a MusicBrainz artist credit, each as the credit shows it, without the join phrases."""
     return [c.get("name") or c.get("artist", {}).get("name", "") for c in credits or [] if c]
@@ -93,10 +102,11 @@ def release(mbid: str) -> dict | None:
         "status": r.get("status", ""),
         "barcode": r.get("barcode", ""),
         "artist": credit_string(r.get("artist-credit")),
+        "artist_own": credit_own(r.get("artist-credit")),
         "artist_sort": credit_sort(r.get("artist-credit")),
         "artist_ids": [c.get("artist", {}).get("id", "") for c in r.get("artist-credit", []) or [] if c.get("artist")],
         "label": "", "catalog": "",
-        "rg_id": rg.get("id", ""), "rg_type": (rg.get("primary-type") or "").lower(),
+        "rg_id": rg.get("id", ""), "rg_title": rg.get("title", ""), "rg_type": (rg.get("primary-type") or "").lower(),
         "rg_secondary": [t for t in rg.get("secondary-types", []) or []],
         "original_date": rg.get("first-release-date", ""),
         "genres": _genres(r) or _genres(rg),

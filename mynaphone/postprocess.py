@@ -56,6 +56,7 @@ class PostProcessor(threading.Thread):
         self._interrupted = False       # a job stopped early so a new song could be filed
         self._playlists_stale = False   # a song was filed or moved, so the playlist files need writing again
         self._film_tags_stale = False   # a song joined its film's folder, which may change its album artist or name
+        self._editions_tried: set[int] = set()  # songs repair_editions has filed again since Mynaphone started
 
     def stop(self) -> None:
         """Ask the thread to stop, and wake it so it doesn't wait out the rest of its 60 seconds."""
@@ -107,6 +108,8 @@ class PostProcessor(threading.Thread):
                             self.retry_incomplete()
                         if not self._interrupted:
                             self.repair_artists()
+                        if not self._interrupted:
+                            self.repair_editions()
                         if not self._interrupted and self.cfg.identify.jiosaavn_credits:
                             self.fill_indian_credits()
                         # a run cut short for a new song picks up again soon; otherwise every half hour
@@ -177,7 +180,8 @@ class PostProcessor(threading.Thread):
                 note = (note + "; " if note else "") + "YouTube Music catalogue"
         else:
             try:
-                identify.enrich_from_musicbrainz(ident, self.cfg.identify.musicbrainz_contact, meta.get("artist", ""))
+                identify.enrich_from_musicbrainz(ident, self.cfg.identify.musicbrainz_contact, meta.get("artist", ""),
+                                                 meta.get("album", ""))
             except OSError as e:
                 # the network or MusicBrainz is down: the song stays in the inbox for another try
                 raise OSError(f"musicbrainz unavailable: {e}") from e
@@ -454,6 +458,40 @@ class PostProcessor(threading.Thread):
             log.info("artist of %s: %s -> %s", ident.title, before, ident.artist)
         if fixed:
             log.info("put back the artist of %d songs", fixed)
+        return fixed
+
+    def repair_editions(self, limit: int = 20) -> int:
+        """Give songs filed from an edition in another writing system the album and album artist of the album you
+        played. Harder, Better, Faster, Stronger matched a Japanese pressing of Discovery, so it went into
+        Artists\\ダフト・パンク\\ディスカバリ Discovery. A song qualifies when its album or album artist has letters
+        in a writing system that the album or artist the player showed has none of (identify.foreign). It's looked
+        up again, which now takes its album's own title and the artists' own names, re-tagged, and moved to the
+        folder those give it. Each song is tried once while Mynaphone runs."""
+        fixed = 0
+        for r in self.store.conn.execute("SELECT * FROM tracks WHERE state='library'").fetchall():
+            if fixed >= limit or self._stop.is_set() or self._new_song_waiting():
+                break
+            tid = int(r["id"])
+            if tid in self._editions_tried:
+                continue
+            album, artist = r["album"] or "", r["album_artist"] or ""
+            if not (identify.foreign(album, self.store.played_album(r))
+                    or identify.foreign(artist, self.store.played_artist(r))):
+                continue
+            self._editions_tried.add(tid)
+            try:
+                refresh_track(self.cfg, self.store, r, lookup=True, move=True)
+            except Exception as e:
+                log.warning("could not file %s again: %s", Path(r["file_path"] or "").name, e)
+                continue
+            now = self.store.track(tid)
+            if now is not None and (now["album"], now["album_artist"]) != (album, artist):
+                fixed += 1
+                log.info("edition of %s: %s by %s -> %s by %s", r["title"], album, artist, now["album"],
+                         now["album_artist"])
+        if fixed:
+            log.info("gave %d songs the album and album artist of the edition you played", fixed)
+            self._playlists_stale = True
         return fixed
 
     # -- Indian film credits ---------------------------------------------------------------

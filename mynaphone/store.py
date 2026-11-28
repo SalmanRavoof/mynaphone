@@ -368,6 +368,10 @@ class Store:
         """The artist the player showed when the song was recorded, before MusicBrainz's credit replaced it."""
         return self._played(row, "artist")
 
+    def played_album(self, row) -> str:
+        """The album the player showed when the song was recorded, before MusicBrainz's release replaced it."""
+        return self._played(row, "album")
+
     def _played(self, row, field: str) -> str:
         try:
             value = json.loads(row["meta_json"] or "{}").get(f"played_{field}")

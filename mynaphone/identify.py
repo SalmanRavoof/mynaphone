@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import subprocess
+import unicodedata
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -231,12 +232,32 @@ def _join_artists(credits) -> str:
     return joined.strip() or ", ".join(names)
 
 
+def _scripts(text: str) -> set[str]:
+    """The writing systems of the letters in `text`, such as LATIN, KATAKANA or DEVANAGARI, from their Unicode
+    names."""
+    return {unicodedata.name(ch, "?").split(" ")[0] for ch in text if ch.isalpha()}
+
+
+def foreign(text: str, played: str) -> bool:
+    """True when `text` has letters in a writing system that `played`, the name the player showed, has none of, such
+    as a Japanese edition's ディスカバリ / Discovery for the Discovery you played. Latin letters never count, so a
+    release in English stays fine for an album the player showed in Japanese."""
+    if not text or not played:
+        return False
+    return bool(_scripts(text) - _scripts(played) - {"LATIN"})
+
+
 def _score_release(rel: dict, rg: dict, hint_album: str, hint_track: int, hint_artist: str) -> float:
     s = 0.0
     if hint_album and norm(rel.get("title", "")) == norm(hint_album):
         s += 5
     elif hint_album and norm(hint_album) in norm(rel.get("title", "")):
         s += 2
+    # an edition titled in another writing system than the album you played, such as a Japanese pressing
+    if foreign(rel.get("title", ""), hint_album):
+        s -= 4
+    if hint_artist and foreign(_join_artists(rg.get("artists")), hint_artist):
+        s -= 2
     if rg.get("type", "").lower() == "album":
         s += 1
     if "compilation" in [t.lower() for t in rg.get("secondarytypes", [])]:
@@ -735,18 +756,26 @@ def prefer_original_year(ident: Identity) -> None:
     ident.date = orig
 
 
-def enrich_from_musicbrainz(ident: Identity, contact: str = "", shown_artist: str = "") -> None:
+def enrich_from_musicbrainz(ident: Identity, contact: str = "", shown_artist: str = "", shown_album: str = "") -> None:
     """Fill composer/lyricist/singers/ISRC/label/genres/... from MusicBrainz. Best effort. `shown_artist` is the
-    artist the player named, which decides whether the singers stand in for the recording's credit."""
+    artist the player named, which decides whether the singers stand in for the recording's credit. With
+    `shown_album`, the album the player named, an edition titled in another writing system gives way to its album's
+    own title, and the album artist to the artists' own names: Discovery by Daft Punk, where a Japanese pressing says
+    ディスカバリ / Discovery by ダフト・パンク."""
     from . import musicbrainz as mb
     mb.set_contact(contact)
     if ident.mb_release_id:
         rel = mb.release(ident.mb_release_id)
         if rel:
-            ident.album = rel["title"] or ident.album
-            ident.release_album = rel["title"] or ident.release_album
-            ident.album_artist = rel["artist"] or ident.album_artist
-            ident.album_credit = rel["artist"] or ident.album_credit
+            title, artist = rel["title"], rel["artist"]
+            if foreign(title, shown_album) and rel.get("rg_title") and not foreign(rel["rg_title"], shown_album):
+                title = rel["rg_title"]
+            if foreign(artist, shown_artist or shown_album) and rel.get("artist_own"):
+                artist = rel["artist_own"]
+            ident.album = title or ident.album
+            ident.release_album = title or ident.release_album
+            ident.album_artist = artist or ident.album_artist
+            ident.album_credit = artist or ident.album_credit
             ident.album_artist_sort = rel["artist_sort"]
             ident.mb_album_artist_ids = rel["artist_ids"]
             ident.date = rel["date"] or ident.date

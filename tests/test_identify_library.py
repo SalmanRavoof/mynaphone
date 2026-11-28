@@ -52,6 +52,44 @@ def test_choose_rejects_low_scores():
     assert choose(bad) is None
 
 
+def test_an_edition_in_another_script_than_the_album_played_ranks_lower():
+    """Harder, Better, Faster, Stronger matched a Japanese pressing of Discovery, ディスカバリ / Discovery."""
+    from mynaphone.identify import foreign
+    assert foreign("ディスカバリ / Discovery", "Discovery") and foreign("ダフト・パンク", "Daft Punk")
+    assert not foreign("Discovery", "ディスカバリー")             # English stays fine for an album shown in Japanese
+    assert not foreign("Mañana", "Manana") and not foreign("x", "")
+    two = json.loads(json.dumps(ACOUSTID))
+    group = two["results"][0]["recordings"][0]["releasegroups"][0]
+    group["title"] = "Discovery"
+    group["releases"] = [dict(group["releases"][0], id="jp", title="ディスカバリ / Discovery"),
+                         dict(group["releases"][0], id="fr", title="Discovery Remastered")]
+    assert choose(two, hint_album="Discovery").mb_release_id == "fr"
+
+
+def test_an_edition_in_another_script_takes_its_albums_own_title_and_artist(monkeypatch):
+    import mynaphone.musicbrainz as mb
+    from mynaphone.identify import enrich_from_musicbrainz
+
+    def fake_get(path, inc="", timeout=20.0):
+        if path.startswith("release/"):
+            return {"title": "ディスカバリ / Discovery", "country": "JP", "date": "2001-02-26",
+                    "artist-credit": [{"name": "ダフト・パンク",
+                                       "artist": {"id": "dp", "name": "Daft Punk", "sort-name": "Daft Punk"}}],
+                    "release-group": {"id": "rg", "title": "Discovery", "primary-type": "Album",
+                                      "first-release-date": "2001-02-26"},
+                    "media": [{"position": 1, "track-count": 14, "tracks": [
+                        {"position": 4, "title": "Harder, Better, Faster, Stronger", "recording": {"id": "r"}}]}]}
+        return None
+
+    monkeypatch.setattr(mb, "_get", fake_get)
+    played = Identity(title="Harder, Better, Faster, Stronger", mb_release_id="jp")
+    enrich_from_musicbrainz(played, shown_artist="Daft Punk", shown_album="Discovery")
+    assert (played.album, played.album_artist, played.track_number) == ("Discovery", "Daft Punk", 4)
+    shown_in_japanese = Identity(title="Harder, Better, Faster, Stronger", mb_release_id="jp")
+    enrich_from_musicbrainz(shown_in_japanese, shown_artist="ダフト・パンク", shown_album="ディスカバリー")
+    assert (shown_in_japanese.album, shown_in_japanese.album_artist) == ("ディスカバリ / Discovery", "ダフト・パンク")
+
+
 @pytest.mark.parametrize("album,title,expected", [
     ("Bigil (Original Motion Picture Soundtrack)", "x", True),
     ("Pathu Thala", 'Nee Singam Dhan (From "Pathu Thala")', True),

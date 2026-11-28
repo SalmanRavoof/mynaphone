@@ -163,6 +163,12 @@ All notable changes to Mynaphone are listed here. The format follows
   Artists and Soundtracks, and a song's lyrics stay while the song does.
 - The USB export listed any drive from `E:` to `H:`, so a Google Drive letter turned up as a stick. It
   lists only the drives Windows calls removable now, and **Choose a folder...** covers a USB hard drive.
+- Mynaphone filed 3 songs from Japanese editions on MusicBrainz, so Harder, Better, Faster, Stronger
+  went into `Artists\ダフト・パンク\ディスカバリ Discovery`, beside Daft Punk's own folder. An edition
+  titled in another writing system than the album you played now ranks below the others. When no other
+  edition matches, the song takes its album's own title and the artists' own names. Mynaphone looks
+  those 3 songs up again and moves them, Harder, Better, Faster, Stronger into
+  `Artists\Daft Punk\Discovery (2001)`.
 - After a Spotify update, the docs and the **Setup check** page said to run `spicetify apply` to put
   the bridge back. That command stops and asks for `spicetify backup apply`, so they give that one now.
 - The USB export never copied the playlist files, and the docs said it did. It now copies the M3U8
