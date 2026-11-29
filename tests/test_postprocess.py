@@ -172,13 +172,19 @@ def test_a_song_from_an_edition_in_another_script_is_filed_again(tmp_config, mon
     song("Around the World", "Homework", "Daft Punk", "Homework", "Daft Punk")
     song("Kuch Kuch Hota Hai", "Kuch Kuch Hota Hai", "Jatin–Lalit", "कुछ कुछ होता है", "Udit Narayan")
     filed = []
+    busy = [True]
 
     def refresh(cfg, st, row, lookup, move):
         filed.append((row["title"], lookup, move))
+        if busy[0]:
+            return {"note": "lookup failed: HTTP Error 503: Service Temporarily Unavailable"}
         st.conn.execute("UPDATE tracks SET album='Discovery', album_artist='Daft Punk' WHERE id=?", (row["id"],))
+        return {"note": ""}
 
     monkeypatch.setattr(P, "refresh_track", refresh)
+    assert pp.repair_editions() == 0                        # MusicBrainz was busy, so the next run tries again
+    busy[0] = False
     assert pp.repair_editions() == 1
-    assert filed == [("Harder, Better, Faster, Stronger", True, True)]     # looked up again, and moved
+    assert filed == [("Harder, Better, Faster, Stronger", True, True)] * 2     # looked up again, and moved
     assert store.track(jp)["album_artist"] == "Daft Punk" and pp._playlists_stale
-    assert pp.repair_editions() == 0 and len(filed) == 1
+    assert pp.repair_editions() == 0 and len(filed) == 2

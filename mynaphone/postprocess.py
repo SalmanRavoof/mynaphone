@@ -500,7 +500,8 @@ class PostProcessor(threading.Thread):
         Artists\\ダフト・パンク\\ディスカバリ Discovery. A song qualifies when its album or album artist has letters
         in a writing system that the album or artist the player showed has none of (identify.foreign). It's looked
         up again, which now takes its album's own title and the artists' own names, re-tagged, and moved to the
-        folder those give it. Each song is tried once while Mynaphone runs."""
+        folder those give it. Each song is tried once while Mynaphone runs, and again on the next run when
+        MusicBrainz didn't answer."""
         fixed = 0
         for r in self.store.conn.execute("SELECT * FROM tracks WHERE state='library'").fetchall():
             if fixed >= limit or self._stop.is_set() or self._new_song_waiting():
@@ -514,9 +515,12 @@ class PostProcessor(threading.Thread):
                 continue
             self._editions_tried.add(tid)
             try:
-                refresh_track(self.cfg, self.store, r, lookup=True, move=True)
+                res = refresh_track(self.cfg, self.store, r, lookup=True, move=True)
             except Exception as e:
                 log.warning("could not file %s again: %s", Path(r["file_path"] or "").name, e)
+                continue
+            if str(res.get("note", "")).startswith("lookup failed"):
+                self._editions_tried.discard(tid)       # MusicBrainz was busy or down: the next run tries again
                 continue
             now = self.store.track(tid)
             if now is not None and (now["album"], now["album_artist"]) != (album, artist):
