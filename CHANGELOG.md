@@ -113,7 +113,7 @@ All notable changes to Mynaphone are listed here. The format follows
 - Items longer than 15 minutes (podcasts, mixes) are skipped; the limit is a setting.
 - Tooltips on every control, with a switch in Settings to turn them off.
 - Security page and security policy; system requirements and a "what it works with" table in the README.
-- Test suite (333 tests).
+- Test suite (339 tests).
 - GitHub Actions runs the tests on Windows with Python 3.11 and 3.13 and checks the code with Ruff.
 - Issue and pull request templates.
 - A code of conduct based on the Contributor Covenant 2.1.
@@ -163,6 +163,12 @@ All notable changes to Mynaphone are listed here. The format follows
   Artists and Soundtracks, and a song's lyrics stay while the song does.
 - The USB export listed any drive from `E:` to `H:`, so a Google Drive letter turned up as a stick. It
   lists only the drives Windows calls removable now, and **Choose a folder...** covers a USB hard drive.
+- On 7 albums, 2 songs shared a title, since MusicBrainz names them alike. Rab Ne Bana Di Jodi listed
+  Tujh Mein Rab Dikhta Hai as track 1 and track 5. Each song of such a pair now has the title Spotify
+  gave it, so track 5 says "Tujh Mein Rab Dikhta Hai - II".
+- When Spotify names such a pair alike too, each song gets its singer after a dash, as in "Falak
+  Dekhun - Sonu Nigam". Only the title tag changes, so the files keep their names, and Mynaphone writes
+  each change to `titles.json` next to the index.
 - Mynaphone filed 3 songs from Japanese editions on MusicBrainz, so Harder, Better, Faster, Stronger
   went into `Artists\ダフト・パンク\ディスカバリ Discovery`, beside Daft Punk's own folder. An edition
   titled in another writing system than the album you played now ranks below the others. When no other

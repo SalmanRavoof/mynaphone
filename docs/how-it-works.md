@@ -215,6 +215,16 @@ lookup. An album or a
 track number you type in the Library editor stays, and a typed album goes on the film's other songs too.
 Mynaphone writes each change to a song filed earlier to `album-names.json` next to the index.
 
+Two songs in one folder can share a title. MusicBrainz names both of Rab Ne Bana Di Jodi's versions of
+Tujh Mein Rab Dikhta Hai that way, where Spotify calls the second one "Tujh Mein Rab Dikhta Hai - II". So
+each song of such a pair takes the title Spotify gave it, and a song Spotify named the same way keeps
+its own.
+
+When Spotify names the pair alike too, as with Garam Masala's 2 versions of Falak Dekhun, each one gets
+its singer after a dash, as in "Falak Dekhun - Sonu Nigam". Only the title tag changes, so the files
+keep their names, and a title you type in the Library editor stays. Mynaphone writes each change to
+`titles.json` next to the index.
+
 Tags follow [MusicBrainz Picard's tag mapping](https://picard-docs.musicbrainz.org/en/latest/appendices/tag_mapping.html),
 so other players and taggers understand them. [mutagen](https://github.com/quodlibet/mutagen) writes them.
 

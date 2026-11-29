@@ -35,6 +35,8 @@ class Identity:
     source: str = "none"               # acoustid | spotify | tags
     score: float = 0.0
     title: str = ""
+    # the title its tags carry when another song in its folder has the same one (titles.shown_titles)
+    shown_title: str = ""
     artist: str = ""
     artists: list[str] = field(default_factory=list)
     album: str = ""

@@ -605,8 +605,9 @@ def take_film_tags(ident, tags: FilmTags | None) -> None:
 
 def tagged_as(ident):
     """A copy of the song's identity with what its tags carry: its film's album name and, for a single, its place
-    after the film's album."""
-    shown = dataclasses.replace(ident, album=ident.film_album or ident.album)
+    after the film's album. A song that shares its title with another in its folder carries its shown title too."""
+    shown = dataclasses.replace(ident, album=ident.film_album or ident.album,
+                                title=ident.shown_title or ident.title)
     if len(ident.film_track) == 4:
         shown.track_number, shown.track_total, shown.disc_number, shown.disc_total = ident.film_track
     return shown

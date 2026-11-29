@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import films, genres, identify, jiosaavn, lyrics as lyr, playlists, tools
+from . import films, genres, identify, jiosaavn, lyrics as lyr, playlists, titles, tools
 from .config import Config
 from .library import classify, file_take, resolve_cover, write_lyrics, write_lyrics_sidecar
 from .metadata import identity_from_row, missing_fields, refresh_track
@@ -57,6 +57,7 @@ class PostProcessor(threading.Thread):
         self._playlists_stale = False   # a song was filed or moved, so the playlist files need writing again
         self._film_tags_stale = False   # a song joined its film's folder, which may change its album artist or name
         self._editions_tried: set[int] = set()  # songs repair_editions has filed again since Mynaphone started
+        self._titles_stale = False      # a song was filed, and may share its title with another in its folder
 
     def stop(self) -> None:
         """Ask the thread to stop, and wake it so it doesn't wait out the rest of its 60 seconds."""
@@ -95,6 +96,9 @@ class PostProcessor(threading.Thread):
                     if self._film_tags_stale:
                         self._film_tags_stale = False
                         self.share_film_tags()
+                    if self._titles_stale:
+                        self._titles_stale = False
+                        self.share_titles()
                     if self._playlists_stale:
                         self._playlists_stale = False
                         playlists.rewrite_all(self.store, self.cfg.paths.library_dir)
@@ -102,6 +106,7 @@ class PostProcessor(threading.Thread):
                         self._interrupted = False
                         self.fold_film_folders()
                         self.share_film_tags()
+                        self.share_titles()
                         self.mark_instrumentals()
                         self.backfill_lyrics()
                         if not self._interrupted:
@@ -139,6 +144,7 @@ class PostProcessor(threading.Thread):
                 self.process(p.path)
                 self.pending.pop(key, None)
                 self._playlists_stale = True
+                self._titles_stale = True
             except (identify.ToolMissing, OSError) as e:
                 p.attempts += 1
                 p.last_error = str(e)
@@ -264,7 +270,7 @@ class PostProcessor(threading.Thread):
                 "UPDATE tracks SET file_path=?, state='library', title=?, artist=?, album=?, album_artist=?, "
                 "track_number=?, lyrics_state=?, lyrics_tries=?, lyrics_tried_at=?, identity_json=?, missing_json=?, "
                 "last_lookup=?, lookup_tries=1 WHERE id=?",
-                (str(dst), ident.title, ident.artist, shown.album, ident.album_artist, shown.track_number,
+                (str(dst), shown.title, ident.artist, shown.album, ident.album_artist, shown.track_number,
                  lyr_state, 1 if tried else 0, now if tried else None, json.dumps(ident.to_json(), ensure_ascii=False),
                  json.dumps(missing), now, int(row["id"])))
             self.store.conn.commit()
@@ -409,6 +415,34 @@ class PostProcessor(threading.Thread):
             log.info("gave %d songs the album name their film's songs share, with a single's track number after the "
                      "album's", len(albums))
         return len({a["file"] for a in artists} | {a["file"] for a in albums})
+
+    def share_titles(self) -> int:
+        """Tell apart the songs of one folder that share a title, with titles.shown_titles: Rab Ne Bana Di Jodi's
+        second Tujh Mein Rab Dikhta Hai carries Spotify's "Tujh Mein Rab Dikhta Hai - II" in its tags and on the
+        Library page. Only the tags change, so the files keep their names. A title typed in the Library editor never
+        changes. Every change goes into titles.json next to the index, so it can be undone by hand. Returns how many
+        songs it re-tagged."""
+        changed = []
+        for ch in titles.plan(self.store):
+            if self._stop.is_set():
+                break
+            row = self.store.track(ch.track_id)
+            if row is None:
+                continue
+            name = Path(row["file_path"] or "").name
+            try:
+                res = refresh_track(self.cfg, self.store, row, lookup=False, move=False)
+            except Exception as e:
+                log.warning("could not give %s a title of its own in its folder: %s", name, e)
+                continue
+            now = titles.tagged_title(self.store.track(ch.track_id))
+            if now != ch.old:
+                changed.append({"file": res["path"], "from": ch.old, "to": now})
+                log.info("title of %s: %s -> %s", name, ch.old, now)
+        if changed:
+            films.append_record(self.cfg.paths.db_path.parent / "titles.json", changed)
+            log.info("gave %d songs a title that tells them apart from another of the same name", len(changed))
+        return len(changed)
 
     # -- artist credits --------------------------------------------------------------------
 

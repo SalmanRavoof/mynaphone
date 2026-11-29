@@ -12,7 +12,7 @@ import json
 import logging
 from pathlib import Path
 
-from . import films, genres, identify, lyrics as lyr, tools
+from . import films, genres, identify, lyrics as lyr, titles, tools
 from .config import Config
 from .identify import Identity
 from .library import classify, place, read_kept_tags, resolve_cover, tag, write_lyrics_sidecar
@@ -112,11 +112,14 @@ def identity_from_row(row) -> Identity:
 
 
 def tagged_value(ident: dict, key: str):
-    """The value a song's tags carry for an identity field: its film's album name, and a single's place after its
-    film's album, where it has them. `ident` is a row's identity_json, read."""
+    """The value a song's tags carry for an identity field: its film's album name, a single's place after its
+    film's album, and the title that tells it apart from a song of the same name in its folder, where it has them.
+    `ident` is a row's identity_json, read."""
     keys = ("track_number", "track_total", "disc_number", "disc_total")
     if key == "album":
         return ident.get("film_album") or ident.get("album", "")
+    if key == "title":
+        return ident.get("shown_title") or ident.get("title", "")
     if key in keys and len(ident.get("film_track") or []) == 4:
         return ident["film_track"][keys.index(key)]
     return ident.get(key, "")
@@ -247,6 +250,9 @@ def refresh_track(cfg: Config, store: Store, row, lookup: bool = True, manual: d
         film = films.film_tags_for(cfg.paths.library_dir, rows, folder,
                                    films.song_from(ident, manual_all, int(row["id"])))
     films.take_film_tags(ident, film)
+    # a song that shares its title with another in its folder carries a title that tells them apart
+    ident.shown_title = titles.title_for(store, target.parent,
+                                         titles.titled_from(ident, store.played_title(row), manual_all, int(row["id"])))
     # when and how the take was recorded, and its fingerprint, aren't in the index, so the file keeps its own
     kept = read_kept_tags(path)
     ident.acoustid_fingerprint = kept.get("ACOUSTID_FINGERPRINT") or ident.acoustid_fingerprint
@@ -280,7 +286,7 @@ def refresh_track(cfg: Config, store: Store, row, lookup: bool = True, manual: d
         "UPDATE tracks SET file_path=?, title=?, artist=?, album=?, album_artist=?, track_number=?, lyrics_state=?, "
         "identity_json=?, manual_json=?, missing_json=?, last_lookup=?, lookup_tries=COALESCE(lookup_tries,0)+? "
         "WHERE id=?",
-        (str(new_path), ident.title, ident.artist, shown.album, ident.album_artist, shown.track_number, lyr_state,
+        (str(new_path), shown.title, ident.artist, shown.album, ident.album_artist, shown.track_number, lyr_state,
          json.dumps(ident.to_json(), ensure_ascii=False), json.dumps(manual_all, ensure_ascii=False),
          json.dumps(missing), dt.datetime.now(dt.timezone.utc).isoformat() if lookup else row["last_lookup"],
          1 if lookup else 0, int(row["id"])))
