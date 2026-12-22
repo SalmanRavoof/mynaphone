@@ -646,6 +646,61 @@ def test_a_recording_that_came_out_silent_is_not_kept(recorder, clock):
     assert d and d[0]["reasons"] == ["no_sound:silent_audio"]
 
 
+def test_a_silent_recording_is_never_kept(recorder, clock):
+    """Armadham was kept with nothing in it (October 5, 2026): the check ran only when the warning had fired."""
+    rec, loop = recorder
+    rec.silence.seconds = 0             # the warning is off
+    rec.captures["*"].tone = 0.0
+    play_full_song(rec, loop, clock, "One")
+    run(loop, rec._handle(snap("Two"), "media", None))
+    d = [e for e in rec.events if e["kind"] == "discarded"]
+    assert d and d[0]["reasons"] == ["no_sound:silent_audio"]
+    assert not [e for e in rec.events if e["kind"] == "kept"]
+
+
+class StreamCapture(FakeCapture):
+    """Records out of one long stream, as Spotify plays it: each song starts where the last one ends."""
+
+    def __init__(self, clock, stream, rate):
+        super().__init__(clock, rate)
+        self.stream, self.t0 = stream, clock()
+
+    def _frame(self, t):
+        return max(0, int((t - self.t0) * self.rate))
+
+    def begin_take(self, t_begin):
+        take = super().begin_take(t_begin)
+        take.first_frame = self._frame(t_begin)
+        return take
+
+    def end_take(self, tail_seconds=0.0):
+        take, self._take = self._take, None
+        if take is not None:
+            take.t_end = self.clock()
+            take.chunks = [self.stream[take.first_frame:self._frame(take.t_end + tail_seconds)]]
+        return take
+
+
+def test_a_gapless_song_starts_where_the_last_one_ended(recorder, clock, tmp_config):
+    """Hamilton's songs run together with no silence, and opened with up to 2 s of the song before."""
+    import soundfile as sf
+    rec, loop = recorder
+    rate, seconds, late = 8000, 100, 1.5                # Spotify's sound trails its track notice by about 1.5 s
+    level = lambda s, amp: np.full((int(s * rate), 2), amp, np.float32)      # noqa: E731
+    stream = np.concatenate([level(5 + late - 0.25, 0.5), level(0.25, 0.0), level(seconds, 0.3), level(seconds, 0.1),
+                             level(20, 0.6)])
+    rec.captures["*"] = StreamCapture(clock, stream, rate)
+    clock.advance(5)
+    play_full_song(rec, loop, clock, "One", end_ms=seconds * 1000)
+    play_full_song(rec, loop, clock, "Two", end_ms=seconds * 1000)
+    run(loop, rec._handle(snap("Three"), "media", None))
+    files = {t: sf.read(glob.glob(str(tmp_config.paths.inbox_dir / f"*{t}*.flac"))[0])[0] for t in ("One", "Two")}
+    for title, amp in (("One", 0.3), ("Two", 0.1)):
+        audio = files[title][:, 0]
+        assert len(audio) == seconds * rate
+        assert np.count_nonzero(np.abs(audio - amp) > 0.01) <= 0.26 * rate, title     # the gap's length at most
+
+
 def test_muted_in_the_volume_mixer(recorder, clock, monkeypatch):
     import threading
 

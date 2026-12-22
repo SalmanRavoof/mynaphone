@@ -94,6 +94,8 @@ class Recorder:
         self._saves: set[asyncio.Task] = set()
         self._writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mynaphone-writer")
         self._writer_store: Store | None = None
+        # where the last kept song ended: its capture, and the earliest and latest frame (the writer thread's own)
+        self._song_end: tuple[object, int, int] | None = None
         self._covers: set[asyncio.Task] = set()     # thumbnail reads, each holding a media session
         self.job = None                             # a playlist being recorded (playlist_job.PlaylistJob)
         self._details_asked = False                 # the track-details backfill runs once per start
@@ -884,18 +886,35 @@ class Recorder:
             self._writer_store = Store(self.cfg.paths.db_path)
         return self._writer_store
 
+    def _last_end_in(self, a: ActiveTake, take: Take) -> tuple[int, int] | None:
+        """Where the song before this one ended, in samples of `take`, when the same capture recorded it whole. A
+        player runs its songs together, so this one starts there. The published lengths are whole milliseconds, so
+        each end gets 2 ms to spare."""
+        if self._song_end is None or take.first_frame is None or self._song_end[0] is not a.capture:
+            return None
+        spare = take.rate // 500
+        return self._song_end[1] - take.first_frame - spare, self._song_end[2] - take.first_frame + spare
+
     def _finalize(self, a: ActiveTake, take: Take, flags: dict, wall_s: float) -> None:
         cfg = self.cfg
         meta = a.meta
         store = self._wstore()
         audio = take.audio()
-        audio, lead_ms = trim(audio, take.rate, meta.expected_ms,
-                              cfg.capture.lead_margin_seconds + 1.5, cfg.rules.duration_tolerance_seconds)
+        cut = trim(audio, take.rate, meta.expected_ms, cfg.capture.lead_margin_seconds + 1.5,
+                   self._last_end_in(a, take))
+        audio, lead_ms = cut.audio, cut.lead_ms
         captured_s = len(audio) / float(take.rate)
         flags["hole_ms"] = longest_hole_ms(audio, take.rate)
-        if flags.get("no_sound"):
-            flags["silent"] = is_silent(audio)
+        flags["silent"] = is_silent(audio)
+        if flags["silent"] and len(audio):
+            # Armadham was kept with nothing in it on October 5, before the no-sound warning, which can be off
+            flags.setdefault("no_sound", "silent_audio")
         verdict = judge(meta, captured_s, wall_s, flags, cfg)
+        self._song_end = None
+        if verdict.keep and take.first_frame is not None:
+            length = int(meta.expected_ms / 1000.0 * take.rate)
+            self._song_end = (a.capture, take.first_frame + cut.earliest + length,
+                              take.first_frame + cut.latest + length)
         verdict.trimmed_lead_ms = lead_ms
         root = cfg.paths.inbox_dir if verdict.keep else cfg.paths.discard_dir
         path = None

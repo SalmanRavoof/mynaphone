@@ -19,16 +19,15 @@ def silence(seconds: float, rate: int = 48000) -> np.ndarray:
 def test_trim_removes_leading_silence_and_truncates_to_duration():
     rate = 48000
     audio = np.concatenate([silence(1.0, rate), tone(10.0, rate), silence(2.0, rate)])
-    out, lead_ms = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0, tolerance_s=1.5)
+    out, lead_ms, *_ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0)
     assert 990 <= lead_ms <= 1010
-    # truncated to expected + 0.3 s, then trailing silence stripped back to expected
     assert abs(len(out) / rate - 10.0) < 0.05
 
 
 def test_trim_keeps_trailing_silence_inside_published_length():
     rate = 48000
     audio = np.concatenate([tone(8.0, rate), silence(2.0, rate), silence(1.0, rate)])
-    out, _ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0, tolerance_s=1.5)
+    out, *_ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0)
     assert abs(len(out) / rate - 10.0) < 0.05        # the 2 s of silence inside the song stay
 
 
@@ -38,7 +37,7 @@ def test_trim_cuts_the_last_songs_quiet_tail():
     rate = 48000
     audio = np.concatenate([tone(0.65, rate, amp=0.0025), silence(0.6, rate), tone(10.0, rate),
                             silence(1.0, rate)])
-    out, lead_ms = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0, tolerance_s=1.5)
+    out, lead_ms, *_ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0)
     assert 1240 <= lead_ms <= 1260
     assert abs(len(out) / rate - 10.0) < 0.05
 
@@ -47,13 +46,63 @@ def test_trim_keeps_a_quiet_opening_without_a_gap():
     """A song that opens softly (above -60 dB) and has no digital silence keeps its opening."""
     rate = 48000
     audio = np.concatenate([silence(0.3, rate), tone(1.0, rate, amp=0.002), tone(9.0, rate)])
-    _, lead_ms = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0, tolerance_s=1.5)
+    _, lead_ms, *_ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0)
     assert 290 <= lead_ms <= 310
 
 
 def test_trim_handles_empty_audio():
-    out, lead = trim(np.zeros((0, 2), np.float32), 48000, 10_000, 2.0, 1.5)
+    out, lead, *_ = trim(np.zeros((0, 2), np.float32), 48000, 10_000, 2.0)
     assert len(out) == 0 and lead == 0
+
+
+def test_a_song_that_opens_silent_doesnt_take_in_the_next_one():
+    """268 of 997 songs ended with the next one's sound (December 22, 2026). The length was counted from the first
+    sound, so 0.8 s of silence at a song's start became 0.8 s of the next song at its end, and 0.3 s more."""
+    rate = 48000
+    song = np.concatenate([silence(0.8, rate), tone(8.9, rate), silence(0.3, rate)])
+    audio = np.concatenate([silence(1.0, rate), song, tone(3.0, rate, amp=0.5)])
+    out, lead_ms, earliest, latest = trim(audio, rate, expected_ms=10_000, lead_window_s=3.0)
+    assert abs(lead_ms - 1000) <= 5 and len(out) == 10 * rate
+    assert np.max(np.abs(out)) < 0.4 and np.max(np.abs(out[-rate // 5:])) == 0       # none of the next song
+    assert earliest <= rate <= latest + rate // 200
+
+
+def test_the_cut_adds_nothing_past_the_published_length():
+    """A song that runs straight into the next used to keep 0.3 s of it."""
+    rate = 48000
+    audio = np.concatenate([silence(1.0, rate), tone(10.0, rate), tone(3.0, rate, amp=0.5)])
+    out, *_ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0)
+    assert len(out) == 10 * rate and np.max(np.abs(out)) < 0.4
+
+
+def test_a_silent_moment_near_the_end_is_not_the_next_song():
+    """The cut only slides within the silence the song's start left open, so a rest just before a final chord stays
+    in a song whose start is certain."""
+    rate = 48000
+    song = np.concatenate([tone(9.0, rate), silence(0.4, rate), tone(0.6, rate)])
+    audio = np.concatenate([tone(0.5, rate, amp=0.5), silence(0.25, rate), song, silence(1.0, rate)])
+    out, lead_ms, *_ = trim(audio, rate, expected_ms=10_000, lead_window_s=2.0)
+    assert abs(lead_ms - 750) <= 5 and len(out) == 10 * rate
+    assert np.max(np.abs(out[-rate // 2:])) > 0.2
+
+
+def test_the_last_songs_end_finds_the_start_of_a_gapless_one():
+    """On Hamilton no silence parts the songs, so they opened with up to 2 s of the last one and lost as much of
+    their own end. Where the last song ended says where this one starts."""
+    rate = 48000
+    audio = np.concatenate([tone(1.5, rate, amp=0.5), tone(10.0, rate), tone(1.0, rate, amp=0.1)])
+    out, lead_ms, earliest, latest = trim(audio, rate, 10_000, 3.0, bounds=(int(1.49 * rate), int(1.5 * rate)))
+    assert abs(lead_ms - 1490) <= 1 and len(out) == 10 * rate
+    assert np.max(np.abs(out[rate // 50:])) < 0.4                       # nothing of the last song past the first 20 ms
+    assert int(1.49 * rate) <= earliest <= latest <= int(1.5 * rate)
+
+
+@pytest.mark.parametrize("bounds", [(-200_000, -190_000), (900_000, 950_000), (120_000, 130_000)])
+def test_an_end_that_cant_be_right_is_ignored(bounds):
+    """An ad or a pause between 2 songs puts the last one's end outside the take, or after the gap before this one."""
+    rate = 48000
+    audio = np.concatenate([tone(0.5, rate, amp=0.5), silence(0.5, rate), tone(10.0, rate), silence(1.0, rate)])
+    assert trim(audio, rate, 10_000, 3.0, bounds=bounds)[1:] == trim(audio, rate, 10_000, 3.0)[1:]
 
 
 def meta(expected_s: float = 240.0) -> TakeMeta:

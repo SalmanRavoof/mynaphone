@@ -41,6 +41,19 @@ def test_bridge_converts_spotify_lyrics_to_lrc():
     assert b.lyrics["spotify:track:2"]["lrc"] == "plain"
 
 
+def test_takes_know_where_they_overlap():
+    """The recorder places the end of one song in the next one's take by counting frames from the capture's start."""
+    cap = _RingCapture(preroll_seconds=60.0)
+    cap.rate = 48000
+    chunk = np.full((480, 2), 0.1, np.float32)
+    for _ in range(3):
+        cap._push(chunk)
+    assert cap.begin_take(0.0).first_frame == 0                          # it reaches into the ring buffer
+    assert cap.begin_take(time.monotonic() + 60).first_frame == 3 * 480        # nothing in the ring is late enough
+    cap._note_restart()                 # audio went missing, so nothing lines up with what came before
+    assert cap.begin_take(0.0).first_frame >= 3600 * 48000
+
+
 def test_ring_capture_reaches_back_in_time(monkeypatch):
     import mynaphone.capture as cap
     now = [100.0]

@@ -157,6 +157,15 @@ All notable changes to Mynaphone are listed here. The format follows
   Deezer's API.
 
 ### Fixed
+- Songs ended with up to 1.8 seconds of the next one. Mynaphone counted a song's length from its first
+  sound, so a song that opens with silence took in as much of the next song, and every cut had 0.3
+  seconds to spare. The cut is now exactly as long as the song, and when the next song's first sound falls
+  inside it, it moves back to end before that sound.
+- On albums whose songs run into each other, such as Hamilton, songs opened with up to 2 seconds of the
+  song before and lost as much of their own ending. A song now starts where the last one ended, when
+  both came from the same capture. This narrows the error, but it can't remove it from every song.
+- A recording with nothing but silence in it could be kept when the silence warning hadn't fired. It's
+  always discarded now.
 - With **Remove songs from the drive that are no longer in the library** ticked, the USB export removed
   every song file on the drive that your library didn't have, wherever it was, your own music
   included. Taking songs off the stick now only looks in Mynaphone's own folders there, such as

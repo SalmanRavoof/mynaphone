@@ -39,7 +39,13 @@ app's audio session and rejects a take if anything else made a sound while it ra
 
 The app keeps the last 3 seconds of audio in memory at all times. Windows reports a track change 1
 to 3 seconds after the audio has switched, so when the notice arrives the recorder reaches back into
-that buffer to the moment the song began. Leading silence is trimmed afterwards.
+that buffer to the moment the song began.
+
+Afterwards, the recording is cut to the song. Players run songs together, so each song starts where the
+last one ended, and Mynaphone uses that point when both came from the same capture. Otherwise the song
+starts at its first sound. The file is as long as the player says the song is. When a silence near its end
+gives way to sound, that sound is the next song, so the cut moves back to end before it. On an album whose
+songs run into each other, a song can still open with a moment of the one before it.
 
 ## Knowing what is playing
 

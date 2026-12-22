@@ -46,6 +46,7 @@ class Take:
     device_changes: int = 0
     t_end: float | None = None
     tail_until: float | None = None     # still collecting audio past t_end until this monotonic time
+    first_frame: int | None = None      # where its audio begins, counted in frames since the capture started
 
     def audio(self) -> np.ndarray:
         """All of the take's audio as one array, or an empty array when none has arrived."""
@@ -67,8 +68,9 @@ class _RingCapture:
         self.rate = 0
         self.channels = 2
         self.device_name = ""
-        self._ring: deque[tuple[float, np.ndarray]] = deque()
+        self._ring: deque[tuple[float, int, np.ndarray]] = deque()      # when it came, its first frame, the audio
         self._ring_seconds = 0.0
+        self._frames = 0                  # frames captured so far, so two takes can tell where they overlap
         self._lock = threading.Lock()
         self._take: Take | None = None
         self._tails: list[Take] = []      # ended takes still collecting their tail
@@ -90,10 +92,11 @@ class _RingCapture:
                 self._tails = [t for t in self._tails if now <= t.tail_until]
                 for t in self._tails:
                     t.chunks.append(chunk)
-            self._ring.append((now, chunk))
+            self._ring.append((now, self._frames, chunk))
+            self._frames += len(chunk)
             self._ring_seconds += len(chunk) / self.rate
             while self._ring_seconds > self.preroll and len(self._ring) > 1:
-                _, old = self._ring.popleft()
+                _, _, old = self._ring.popleft()
                 self._ring_seconds -= len(old) / self.rate
 
     def _note_restart(self) -> None:
@@ -102,6 +105,7 @@ class _RingCapture:
                 self._take.device_changes += 1
             self._ring.clear()
             self._ring_seconds = 0.0
+            self._frames += self.rate * 3600       # audio went missing here, so no take lines up with one before it
 
     @property
     def ring_seconds(self) -> float:
@@ -114,9 +118,13 @@ class _RingCapture:
         audio from that time on, so a late track-change event loses nothing."""
         with self._lock:
             take = Take(rate=self.rate, channels=self.channels, t_begin=t_begin)
-            for t_chunk, chunk in self._ring:
+            for t_chunk, frame, chunk in self._ring:
                 if t_chunk >= t_begin:
+                    if take.first_frame is None:
+                        take.first_frame = frame
                     take.chunks.append(chunk)
+            if take.first_frame is None:
+                take.first_frame = self._frames
             self._take = take
             return take
 
