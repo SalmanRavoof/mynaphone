@@ -9,6 +9,7 @@ falls back to the provisional Spotify tags.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import re
@@ -176,6 +177,24 @@ def second_offset(duration_s: float) -> float | None:
     return duration_s / 3 if duration_s >= 30.0 else None
 
 
+def lookup_song(key: str, path: str, hints: dict, isrc: str = "") -> tuple[Identity | None, str]:
+    """Identify the recording at `path` by its fingerprint, with `isrc`, the player's code for the exact recording,
+    to settle which one it is. Different mixes of a song often share a fingerprint, so AcoustID alone filed the
+    Levitating you played as its Don Diablo remix. When AcoustID finds nothing, or only another artist's recording,
+    the one MusicBrainz lists under the ISRC is taken. Raises OSError when MusicBrainz can't be reached."""
+    from . import musicbrainz as mb
+    listed = mb.isrc(isrc) if isrc else []
+    hints = {**hints, "recordings": {r["id"] for r in listed}}
+    ident, note = lookup_with_retry(key, path, hints)
+    if listed and (ident is None or (ident.mb_recording_id not in hints["recordings"]
+                                     and not shares_artist(hints.get("hint_artist", ""), ident.artists))):
+        exact = choose({"results": [{"score": 1.0, "recordings": listed}]}, **hints)
+        if exact is not None:
+            exact.acoustid_fingerprint = ident.acoustid_fingerprint if ident is not None else ""
+            return exact, "matched by its ISRC"
+    return ident, note
+
+
 def lookup_with_retry(key: str, path: str, hints: dict) -> tuple[Identity | None, str]:
     """Fingerprint from the start, then from further in, returning the first confident match."""
     dur, fp = fingerprint(path)
@@ -249,11 +268,22 @@ def foreign(text: str, played: str) -> bool:
     return bool(_scripts(text) - _scripts(played) - {"LATIN"})
 
 
-def _score_release(rel: dict, rg: dict, hint_album: str, hint_track: int, hint_artist: str) -> float:
+FILM_NAMED_RE = re.compile(r"\bfrom\s+[\"\u201c\u201d'\u2018\u2019]+(.+?)[\"\u201c\u201d'\u2018\u2019]+(?!\w)", re.I)
+
+
+def _film_named(*texts: str) -> str:
+    """The film a song's title or album names, normalized: "karuppu" for 'God Mode - From "Karuppu"', or ""."""
+    return next((norm(m.group(1)) for t in texts if (m := FILM_NAMED_RE.search(t or ""))), "")
+
+
+def _score_release(rel: dict, rg: dict, hint_album: str, hint_track: int, hint_artist: str, film: str = "") -> float:
     s = 0.0
-    if hint_album and norm(rel.get("title", "")) == norm(hint_album):
+    title = norm(rel.get("title", ""))
+    if film and rg.get("type", "").lower() == "album" and re.search(rf"\b{re.escape(film)}\b", title):
+        s += 7              # a film's single belongs with its film: God Mode (From "Karuppu") goes in Karuppu
+    elif hint_album and title == norm(hint_album):
         s += 5
-    elif hint_album and norm(hint_album) in norm(rel.get("title", "")):
+    elif hint_album and norm(hint_album) in title:
         s += 2
     # an edition titled in another writing system than the album you played, such as a Japanese pressing
     if foreign(rel.get("title", ""), hint_album):
@@ -275,10 +305,60 @@ def _score_release(rel: dict, rg: dict, hint_album: str, hint_track: int, hint_a
     return s
 
 
+# What sets one version of a song apart from another. norm() drops brackets, so without these "Levitating" and
+# "Levitating (Don Diablo remix)" are the same title.
+VERSION_RE = re.compile(r"\b(?:(re-?mix|(?<!original )mix)(?:es|ed)?|(live)|(instrumental)s?|(acoustic|unplugged)|"
+                        r"(karaoke)|(nightcore)|(sped[ -]?up)|(slowed)|(drumless)|(demo)|(a ?cappella)|(reprise)|"
+                        r"(extended)|(female)|(male))\b", re.I)
+VERSION_NAMES = ("remix", "live", "instrumental", "acoustic", "karaoke", "nightcore", "sped up", "slowed",
+                 "drumless", "demo", "a cappella", "reprise", "extended", "female", "male")
+
+
+def versions(*texts: str) -> set[str]:
+    """The kinds of version that `texts`, a song's title and album, name: {"remix"} for Prada (Valexus Remix)."""
+    return {VERSION_NAMES[m.lastindex - 1] for t in texts for m in VERSION_RE.finditer(t or "")}
+
+
+def _title_forms(title: str) -> set[str]:
+    """`title` as letters and digits alone, whole and in the parts that can stand for it: without its brackets, each
+    bracket's text, and each side of a dash or a plus. Spotify's "Guild Wars 2 - Solar Fury" is MusicBrainz's "Solar
+    Fury". Guest artists named at the end are left out."""
+    plain = unicodedata.normalize("NFKD", title or "").casefold().replace("&", "and")
+    plain = re.sub(r"(?<=\S)\s+(?:feat\.?|ft\.?|featuring)\s[^()\[\]]*", " ", plain)
+    bare = re.sub(r"\(.*?\)|\[.*?\]", " ", plain)
+    parts = [plain, bare, *re.findall(r"[(\[](.*?)[)\]]", plain), *re.split(r"\s[-+\u2013\u2014]\s|:\s", bare)]
+    return {f for f in (re.sub(r"[\W_]+", "", re.sub(r"[\u0300-\u036f]", "", p)) for p in parts) if f}
+
+
+def same_song(a: str, b: str) -> bool:
+    """True when two titles can name one song, spelling and version aside. Unknown titles agree with anything."""
+    if not (a or "").strip() or not (b or "").strip():
+        return True
+    for x in _title_forms(a):
+        for y in _title_forms(b):
+            short, long = sorted((x, y), key=len)
+            if x == y or (short in long and len(short) * 2 >= len(long)) or \
+                    difflib.SequenceMatcher(None, x, y).ratio() >= 0.7:
+                return True
+    return False
+
+
+def shares_artist(shown: str, credited: list[str]) -> bool:
+    """True when the player's artist `shown` names one of `credited`, or when either is unknown."""
+    names = _names_list(shown)
+    return not names or not credited or any(same_name(a, b) for a in names for b in credited)
+
+
 def choose(result: dict, hint_album: str = "", hint_track: int = 0, hint_artist: str = "", hint_title: str = "",
-           min_score: float = 0.5) -> Identity | None:
+           min_score: float = 0.5, recordings: set[str] | frozenset = frozenset(),
+           title_known: bool = False) -> Identity | None:
     """The highest-ranked release in AcoustID's reply `result` as an `Identity`, or None. It skips matches below
-    `min_score`, and a release that agrees with the album, track, artist or title hints ranks higher."""
+    `min_score`, and a release that agrees with the album, track, artist or title hints ranks higher. One of
+    `recordings`, the MusicBrainz ids of the song's ISRC, ranks above the rest, and another version of the song, such
+    as a remix or a live take, ranks below them. With `title_known`, the title hint is the song's real name and not a
+    video's, so a recording with another name is another song and is skipped, unless the ISRC says otherwise."""
+    played = versions(hint_title, hint_album)
+    film = _film_named(hint_album, hint_title)
     best: Identity | None = None
     best_rank = -1e9
     for res in result.get("results", []):
@@ -287,10 +367,27 @@ def choose(result: dict, hint_album: str = "", hint_track: int = 0, hint_artist:
             continue
         for rec in res.get("recordings", []) or []:
             rec_title = rec.get("title", "")
+            exact = rec.get("id", "") in recordings
+            if title_known and not exact and not same_song(hint_title, rec_title):
+                continue
             title_bonus = 2.0 if hint_title and norm(rec_title) == norm(hint_title) else 0.0
+            title_bonus += 8.0 if exact else 0.0
+            if not shares_artist(hint_artist, _artist_names(rec.get("artists"))):
+                title_bonus -= 2.0
             for rg in rec.get("releasegroups", []) or []:
                 for rel in rg.get("releases", []) or []:
-                    rank = score * 10 + title_bonus + _score_release(rel, rg, hint_album, hint_track, hint_artist)
+                    # AcoustID leaves out a release's title when it's its group's; read as none, the plain album
+                    # never matched the one played, and Radical Optimism lost to Radical Optimism Tour - Singapore
+                    rel = {**rel, "title": rel.get("title") or rg.get("title", "")}
+                    rank = score * 10 + title_bonus + _score_release(rel, rg, hint_album, hint_track, hint_artist,
+                                                                              film)
+                    if hint_album and norm(rel["title"]) == norm(hint_album) and not foreign(rel["title"], hint_album):
+                        # of one album's editions, the closest name wins: The Wall over The Wall (Film Soundtrack)
+                        rank += 1.5 * difflib.SequenceMatcher(None, rel["title"].lower(), hint_album.lower()).ratio()
+                    if hint_title:
+                        live = "Live" if not exact and "Live" in (rg.get("secondarytypes") or []) else ""
+                        found = versions(rec_title, rel["title"], live)
+                        rank -= 6.0 * bool(found - played) + 2.0 * bool(played - found)
                     if rank <= best_rank:
                         continue
                     ident = Identity(source="acoustid", score=score, acoustid_id=res.get("id", ""),
@@ -300,7 +397,7 @@ def choose(result: dict, hint_album: str = "", hint_track: int = 0, hint_artist:
                     ident.artist = _join_artists(rec.get("artists")) or ", ".join(ident.artists)
                     ident.mb_artist_ids = [a.get("id", "") for a in rec.get("artists", []) or [] if a.get("id")]
                     ident.mb_recording_id = rec.get("id", "")
-                    ident.album = rel.get("title", "") or rg.get("title", "")
+                    ident.album = rel["title"]
                     ident.release_album = ident.album
                     ident.album_artist = _join_artists(rg.get("artists")) or ident.artist
                     ident.album_credit = ident.album_artist
@@ -316,7 +413,7 @@ def choose(result: dict, hint_album: str = "", hint_track: int = 0, hint_artist:
                     ident.disc_total = int(rel.get("medium_count", 0) or 0)
                     for m in rel.get("mediums", []) or []:
                         for t in m.get("tracks", []) or []:
-                            if norm(t.get("title", "")) == norm(rec_title) or t.get("id") == rec.get("id"):
+                            if norm(t.get("title") or rec_title) == norm(rec_title) or t.get("id") == rec.get("id"):
                                 ident.track_number = int(t.get("position", 0) or 0)
                                 ident.track_total = int(m.get("track_count", 0) or 0)
                                 ident.disc_number = int(m.get("position", 0) or 0)
@@ -516,7 +613,6 @@ def split_names(raw: str) -> list[str]:
 
 def same_name(a: str, b: str) -> bool:
     """True for the same person spelt two ways (Rekha Bhardwaj, Rekha Bharadwaj)."""
-    import difflib
     na, nb = norm(a), norm(b)
     if not na or not nb:
         return False

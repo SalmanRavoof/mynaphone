@@ -143,10 +143,41 @@ def lyrics_state_of(text: str) -> str:
     return "synced" if "[" in text[:12] else "plain"
 
 
+def _match_again(cfg: Config, store: Store, row, meta: dict, path: Path, ident: Identity) -> tuple[Identity, str]:
+    """Match a filed song afresh, from its file and what the player showed when it was recorded, since the names it
+    has now may be the wrong match's. When nothing matches, `ident` stays, unless its title is another song's. Then
+    the player's own names replace it, as they do for a new take."""
+    played = {"title": store.played_title(row), "artist": store.played_artist(row), "album": store.played_album(row)}
+    if not played["title"]:
+        return ident, ""
+    from_spotify = (row["source_uri"] or "").startswith("spotify:track:")
+    extra = meta.get("extra") or {}
+    info = extra.get("track_info") or {}
+    number = str(info.get("track_number") or (extra.get("track_metadata") or {}).get("album_track_number") or "")
+    hints = dict(hint_album="" if identify.looks_like_count(played["album"]) else played["album"],
+                 hint_track=int(number) if number.isdigit() else 0, hint_artist=played["artist"],
+                 hint_title=played["title"], title_known=from_spotify)
+    found, note = identify.lookup_song(cfg.identify.acoustid_key.strip(), str(path), hints, info.get("isrc") or "")
+    if found is None:
+        if from_spotify and not identify.same_song(played["title"], ident.title):
+            return identify.from_tags({**meta, **played, "track_number": hints["hint_track"]}), note
+        return ident, note
+    if (found.mb_recording_id, found.mb_release_id) == (ident.mb_recording_id, ident.mb_release_id):
+        return ident, note                      # the same match, which already has its details
+    if identify.same_song(found.title, ident.title) and identify.shares_artist(ident.artist, found.artists):
+        # credits found elsewhere, such as JioSaavn's, are the song's own, whichever release it's on
+        found.lyricists, found.composers = list(ident.lyricists), list(ident.composers)
+        found.credits_from = ident.credits_from
+    return found, note
+
+
 def refresh_track(cfg: Config, store: Store, row, lookup: bool = True, manual: dict | None = None,
                   new_cover: tuple[bytes, str] | None = None, new_lyrics: str | None = None,
-                  move: bool = True) -> dict:
+                  move: bool = True, rematch: bool = False) -> dict:
     """Re-identify (optional), apply manual edits, re-tag, maybe move, and recompute what's missing.
+
+    A lookup keeps the MusicBrainz recording a song already has and fills in its details. With `rematch`, it finds
+    the recording afresh, which is how a song matched to the wrong one gets the right one.
 
     Returns a summary dict with 'missing', 'path'.
     """
@@ -166,10 +197,15 @@ def refresh_track(cfg: Config, store: Store, row, lookup: bool = True, manual: d
     note = ""
     if lookup:
         try:
-            if not ident.mb_recording_id and cfg.identify.acoustid_key.strip() and tools.fpcalc():
+            can_match = bool(cfg.identify.acoustid_key.strip() and tools.fpcalc())
+            if can_match and rematch and store.played_title(row):
+                ident, note = _match_again(cfg, store, row, meta, path, ident)
+            elif can_match and not ident.mb_recording_id:
                 hints = dict(hint_album="" if identify.looks_like_count(ident.album) else ident.album,
-                             hint_track=ident.track_number, hint_artist=ident.artist, hint_title=ident.title)
-                found, note = identify.lookup_with_retry(cfg.identify.acoustid_key.strip(), str(path), hints)
+                             hint_track=ident.track_number, hint_artist=ident.artist, hint_title=ident.title,
+                             title_known=(row["source_uri"] or "").startswith("spotify:track:"))
+                isrc = ((meta.get("extra") or {}).get("track_info") or {}).get("isrc") or ""
+                found, note = identify.lookup_song(cfg.identify.acoustid_key.strip(), str(path), hints, isrc)
                 if found is not None:
                     ident = found
             src = row["source_uri"] or ""
@@ -237,6 +273,10 @@ def refresh_track(cfg: Config, store: Store, row, lookup: bool = True, manual: d
             if into is not None:
                 pl = films.in_folder(pl, ident, into)
         target = cfg.paths.library_dir / pl.rel_dir / f"{pl.filename}{path.suffix}"
+        if target != path and target.exists() and store.conn.execute(
+                "SELECT 1 FROM tracks WHERE file_path=? COLLATE NOCASE AND id<>?", (str(target), row["id"])).fetchone():
+            note = (note + "; " if note else "") + "not moved, since another song has that file name"
+            target = path
     folder = films.film_folder(cfg.paths.library_dir, target)
     if folder is not None and not manual_all.get("album_artist"):
         # a film's songs share one album artist, so a lookup can't give this one its release's again

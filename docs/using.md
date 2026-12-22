@@ -177,8 +177,9 @@ upload that has no credits in its description and no match in any database.
 1. On the **Library** page, select the song.
 2. Select **Look up again**.
 
-Mynaphone fingerprints the file once more, queries AcoustID, MusicBrainz and the lyrics sources,
-keeps your manual edits, and reports what is still missing.
+Mynaphone fingerprints the file once more, matches it against what Spotify showed when it was recorded,
+queries AcoustID, MusicBrainz and the lyrics sources, keeps your manual edits, and reports what is still
+missing. A song tagged as the wrong version, artist or song gets the right match this way.
 
 It also does this on its own: lyrics every half hour, and a full lookup for incomplete songs once a
 week. To look up the whole library at once, run the [`refresh` command](command-line.md#refresh).

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 import urllib.parse
@@ -28,7 +29,7 @@ def set_contact(contact: str) -> None:
 
 def _get(path: str, inc: str = "", timeout: float = 20.0) -> dict | None:
     global _last
-    url = f"{BASE}/{path}?fmt=json" + (f"&inc={urllib.parse.quote(inc)}" if inc else "")
+    url = f"{BASE}/{path}{'&' if '?' in path else '?'}fmt=json" + (f"&inc={urllib.parse.quote(inc)}" if inc else "")
     with _lock:
         wait = 1.1 - (time.monotonic() - _last)
         if wait > 0:
@@ -36,17 +37,18 @@ def _get(path: str, inc: str = "", timeout: float = 20.0) -> dict | None:
         _last = time.monotonic()
     req = urllib.request.Request(url, headers={"User-Agent": f"mynaphone/0.1 ( {_contact} )",
                                                "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        if e.code == 503:
-            time.sleep(2.0)
+    # "currently busy" (503) is usual at some hours and mostly passes within seconds
+    for wait in (2.0, 4.0, 8.0, None):
+        try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
-        raise
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code != 503 or wait is None:
+                raise
+        time.sleep(wait)
+    return None
 
 
 def credit_string(credits: list[dict]) -> str:
@@ -130,6 +132,40 @@ def release(mbid: str) -> dict | None:
                         "length": t.get("length")} for t in m.get("tracks", []) or []],
         })
     return out
+
+
+def isrc(code: str) -> list[dict]:
+    """The recordings MusicBrainz lists under an ISRC, the code a label gives one recording of a song. Each has the
+    shape of a recording in AcoustID's reply, releases included, so identify.choose reads both. An empty list when
+    MusicBrainz doesn't know the code, or when it isn't one."""
+    code = re.sub(r"[\s-]", "", code or "").upper()
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{3}\d{7}", code):
+        return []
+    # a search, because looking an ISRC up directly can't return release groups, which say what kind of release it is
+    r = _get(f"recording?query=isrc:{code}")
+    out = []
+    for rec in (r or {}).get("recordings", []) or []:
+        if code not in (rec.get("isrcs") or []):
+            continue
+        groups: dict[str, dict] = {}
+        for rel in rec.get("releases", []) or []:
+            rg = rel.get("release-group") or {}
+            group = groups.setdefault(rg.get("id", ""), {
+                "id": rg.get("id", ""), "title": rg.get("title", ""), "type": rg.get("primary-type") or "",
+                "secondarytypes": rg.get("secondary-types") or [], "artists": _acoustid_credit(rel), "releases": []})
+            date = [int(p) for p in (rel.get("date") or "").split("-") if p.isdigit()]
+            group["releases"].append({"id": rel.get("id", ""), "title": rel.get("title", ""),
+                                      "date": dict(zip(("year", "month", "day"), date))})
+        out.append({"id": rec.get("id", ""), "title": rec.get("title", ""), "artists": _acoustid_credit(rec),
+                    "releasegroups": list(groups.values())})
+    return out
+
+
+def _acoustid_credit(obj: dict) -> list[dict]:
+    """The artist credit of `obj`, a MusicBrainz recording or release, in the shape AcoustID gives one."""
+    return [{"id": c.get("artist", {}).get("id", ""), "name": c.get("name") or c.get("artist", {}).get("name", ""),
+             "joinphrase": c.get("joinphrase") or ""}
+            for c in obj.get("artist-credit", []) or [] if isinstance(c, dict)]
 
 
 def recording(mbid: str) -> dict | None:

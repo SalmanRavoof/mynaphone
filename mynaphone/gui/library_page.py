@@ -87,7 +87,8 @@ class _RefreshWorker(QThread):
             st = Store(self.db_path)
             row = st.track(self.track_id)
             res = metadata.refresh_track(self.cfg, st, row, lookup=self.lookup, manual=self.manual,
-                                         new_cover=self.cover, new_lyrics=self.lyrics, move=True)
+                                         new_cover=self.cover, new_lyrics=self.lyrics, move=True,
+                                         rematch=self.lookup)
             res.pop("ident", None)
             self.done.emit(self.track_id, res)
         except Exception as e:

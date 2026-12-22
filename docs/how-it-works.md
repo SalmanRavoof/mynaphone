@@ -129,8 +129,12 @@ Identification runs in 6 steps.
 1. [Chromaprint](https://acoustid.org/chromaprint) computes an acoustic fingerprint of the first 2 minutes of the recording.
 2. [AcoustID](https://acoustid.org/webservice) matches the fingerprint against its database and returns MusicBrainz recording and
    release ids with a confidence score. This step needs the free application key entered on the
-   Set up page; without it the recorder goes straight to step 5. Among candidate releases, the one whose album title matches
-   what Spotify reported wins. Failing that, an ordinary album beats a compilation.
+   Set up page; without it the recorder goes straight to step 5. Different versions of a song often share a
+   fingerprint, so MusicBrainz is asked which recording has the ISRC that Spotify gave, and that one wins. A
+   remix, a live take, or another artist's recording ranks below the version you played, and on Spotify a
+   recording with another song's title is never used. Among candidate releases, the one whose album title matches
+   what Spotify reported wins, and a film's album comes before its singles. Failing that, an ordinary album beats a
+   compilation.
 3. The [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) supplies the release (label, catalog number, barcode, country, date, type, genres,
    track and disc numbers), the recording (ISRC, singers and performers) and the linked work
    (composer, lyricist, language).
@@ -295,7 +299,7 @@ fills itself in.
 Only while a kept take is identified and filed, and only for these requests:
 
 - AcoustID receives the fingerprint and the duration.
-- MusicBrainz receives release, recording and work ids.
+- MusicBrainz receives the song's ISRC when Spotify gave one, and release, recording and work ids.
 - LRCLIB receives the title, artist, album and duration.
 - The Cover Art Archive receives a release id.
 - Apple's iTunes Search API receives the artist and title, to find the genre.

@@ -168,8 +168,10 @@ class PostProcessor(threading.Thread):
         if key and tools.fpcalc():
             try:
                 hints = dict(hint_album=meta.get("album", ""), hint_track=int(meta.get("track_number") or 0),
-                             hint_artist=meta.get("artist", ""), hint_title=meta.get("title", ""))
-                ident, note = identify.lookup_with_retry(key, str(path), hints)
+                             hint_artist=meta.get("artist", ""), hint_title=meta.get("title", ""),
+                             title_known=(meta.get("source_uri") or "").startswith("spotify:track:"))
+                isrc = ((meta.get("extra") or {}).get("track_info") or {}).get("isrc") or ""
+                ident, note = identify.lookup_song(key, str(path), hints, isrc)
             except identify.ToolMissing:
                 raise
             except Exception as e:

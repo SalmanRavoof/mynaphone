@@ -166,6 +166,20 @@ All notable changes to Mynaphone are listed here. The format follows
   both came from the same capture. This narrows the error, but it can't remove it from every song.
 - A recording with nothing but silence in it could be kept when the silence warning hadn't fired. It's
   always discarded now.
+- Songs were tagged as another version, another artist's recording, or another song. Levitating became its
+  Don Diablo remix, and Metallica's Welcome Home became Dream Theater's. Versions of a song often share a
+  fingerprint, and Mynaphone ignored anything in brackets when it compared titles. It now asks MusicBrainz
+  which recording has the ISRC that Spotify gave, ranks other versions and other artists below the
+  one you played, and never takes a recording whose title is another song's.
+- Songs were filed under odd editions of their album, such as Radical Optimism Tour - Singapore for Radical
+  Optimism. AcoustID leaves out an edition's title when it's the same as the album's, and Mynaphone read
+  that as no title, so the album you played never matched.
+- **Look up again** on the Library page kept the recording a song was matched to, so a wrong match could
+  never be put right from the window. It now finds the match afresh from what Spotify showed when the
+  song was recorded, and your edits stay. A song whose new file name another song already has isn't moved,
+  where it used to overwrite that song.
+- When MusicBrainz says it's busy, Mynaphone asks up to 3 more times over 14 seconds. It asked once more
+  before, and then the song waited in the inbox.
 - With **Remove songs from the drive that are no longer in the library** ticked, the USB export removed
   every song file on the drive that your library didn't have, wherever it was, your own music
   included. Taking songs off the stick now only looks in Mynaphone's own folders there, such as

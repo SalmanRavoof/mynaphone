@@ -21,7 +21,7 @@ Only while a kept take is identified and filed, and only to these services:
 | Service | What is sent | What comes back |
 |---|---|---|
 | [AcoustID](https://acoustid.org/webservice) | An acoustic fingerprint of the first 2 minutes and the duration, with your application key | Candidate recording and release ids |
-| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) | Release, recording and work ids | Titles, credits, dates, labels, ISRCs |
+| [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) | The song's ISRC, and release, recording and work ids | Titles, credits, dates, labels, ISRCs |
 | [LRCLIB](https://lrclib.net/docs) | Title, artist, album and duration | Lyrics |
 | [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) | A release id | A cover image |
 | Spotify's or YouTube's image server | The cover address the player reported | The full-size cover |
