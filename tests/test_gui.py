@@ -86,6 +86,9 @@ def window(qapp, gui_config, tmp_path):
     win.close()
     win.deleteLater()
     qapp.processEvents()
+    # processEvents() leaves deleteLater() for app.exec(), which no test runs. Without this every test's window
+    # stayed, and the test that sets the theme again had to restyle them all, so slowly that it seemed to hang.
+    qapp.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 # -- theme and mark -----------------------------------------------------------------------
